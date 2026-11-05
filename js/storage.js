@@ -69,6 +69,23 @@
     return id;
   }
 
+  /** Grava um projeto vindo de fora (Google Drive) com o MESMO id que ele tem lá — é o id que liga a
+   *  cópia local ao arquivo da nuvem. Já existindo aqui, substitui o doc e atualiza nome/tipo. */
+  function adoptProject(meta, doc) {
+    var now = Date.now();
+    var list = listProjects();
+    var existing = list.filter(function (p) { return p.id === meta.id; })[0];
+    var name = (meta.name || '').trim() || (doc.title || '').trim() || 'Projeto sem título';
+    var type = GDC.normalizeProjectType(meta.type || doc.projectType);
+    if (existing) {
+      list = list.map(function (p) { return p.id === meta.id ? Object.assign({}, p, { name: name, type: type }) : p; });
+    } else {
+      list = list.concat([{ id: meta.id, name: name, type: type, createdAt: now, updatedAt: now }]);
+    }
+    saveProjectsIndex(list);
+    return saveDocumentToStorage(meta.id, doc);
+  }
+
   function renameProject(id, name) {
     var trimmed = (name || '').trim();
     if (!trimmed) return false;
@@ -333,6 +350,7 @@
   GDC.listProjects = listProjects;
   GDC.findProjectMeta = findProjectMeta;
   GDC.createProject = createProject;
+  GDC.adoptProject = adoptProject;
   GDC.renameProject = renameProject;
   GDC.deleteProject = deleteProject;
   GDC.getActiveProjectId = getActiveProjectId;

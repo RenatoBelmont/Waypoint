@@ -273,6 +273,31 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   A data local é `updatedAt` do índice de projetos (só muda quando o autosave grava; abrir não muda).
 - Autosave tem debounce de 600 ms; `flushAutosave` grava na hora em pagehide/beforeunload/aba oculta.
 
+## Google Drive (nuvem)
+
+- `js/cloudDrive.js` (`GDC.cloud`, serviço) + `js/ui/cloudPanel.js` (painel, conflito, seção da tela de
+  projetos) + `js/cloudConfig.js` (`GDC.GOOGLE_CLIENT_ID`; vazio = recurso desligado). Configuração
+  no Google: `docs/google-drive.md`.
+- Login pelo Google Identity Services, só o token (1 h, sem refresh: não há servidor), guardado no
+  sessionStorage pra sobreviver ao reload da troca de projeto. Vencido = selo âmbar "reconectar";
+  `requestAccessToken` precisa ser chamado DENTRO de um clique (popup), por isso o script do Google
+  é pré-carregado (`GDC.cloud.preload`). Não funciona via file:// (o Google exige origem http/https).
+- Escopo `drive.file`: pasta "Waypoint" (appProperties wpKind=root) em Meu Drive; um arquivo por
+  projeto (wpKind=project, wpProjectId = o MESMO id local, wpName); subpasta "midia" (wpKind=media,
+  wpMediaId) com um JSON `{data,type,family}` por imagem/fonte — mídia não muda depois de criada,
+  então sobe uma vez só. O conjunto de ids vem de `collectUsedImageIds`/`collectUsedFontIds`.
+- Estado por projeto no localStorage `gdc:cloud:p:<id>` = `{ fileId, version, dirty, syncedAt }`;
+  configurações em `gdc:cloud`. Conflito pelo `version` do Drive: remoto ≠ último sync e nada local
+  pendente → baixa (automático) ; remoto ≠ e `dirty` → conflito, o usuário escolhe.
+- Gancho no app: `scheduleAutosave`/`flushAutosave` chamam `GDC.cloud.noteLocalSave()` (marca
+  `dirty` e agenda envio em 4 s). Depois de baixar do Drive, `reloadAfterPull` cancela o autosave e
+  zera `state.loaded` antes do reload — senão o flush do pagehide regravaria o doc velho da memória.
+- O selo de salvamento do cabeçalho virou botão (abre o painel) e combina local + nuvem
+  (`header.setCloudStatus`); 'warn' (âmbar) fica sempre expandido, como 'error'.
+- Teste: Google falso via `page.route` (script do GIS + Drive em memória) simulando dois
+  computadores (contextos separados): envio, mídia, download na tela de projetos, baixa automática,
+  conflito nas duas escolhas, token vencido.
+
 ## Testes
 
 Sem framework de teste formal — verificação via scripts Playwright ad-hoc (headless Chromium local,

@@ -6,7 +6,7 @@
   GDC.ui = GDC.ui || {};
 
   var statusEl, themeBtn, currentTheme;
-  var onToggleTheme, onGotoProjects;
+  var onToggleTheme, onGotoProjects, onOpenCloud;
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, function (c) {
@@ -22,17 +22,36 @@
     error: { icon: 'cloud-alert', text: 'Falha ao salvar' },
     idle: { icon: 'cloud-off', text: 'Alterações não salvas' },
   };
-  function statusMarkup(status) {
-    var st = STATUS[status] || STATUS.idle;
-    var key = STATUS[status] ? status : 'idle';
-    return '<span class="status-badge ' + key + '" tabindex="0" title="' + st.text + '" aria-label="' + st.text + '">' +
-      GDC.icon(st.icon, { size: 15 }) + '<span class="status-badge-text">' + st.text + '</span></span>';
+  // Com o Google Drive conectado (js/cloudDrive.js), o mesmo selo conta também a situação da nuvem.
+  // 'warn' (âmbar) também fica sempre aberto: o Drive parou de receber as alterações.
+  var CLOUD = {
+    pending: { key: 'saving', icon: 'cloud-upload', text: 'Salvo localmente · enviando ao Drive...' },
+    syncing: { key: 'saving', icon: 'cloud-upload', text: 'Salvo localmente · enviando ao Drive...' },
+    synced: { key: 'saved', icon: 'cloud-check', text: 'Salvo neste computador e no Google Drive' },
+    'needs-auth': { key: 'warn', icon: 'cloud-off', text: 'Salvo localmente · clique para reconectar ao Drive' },
+    'remote-newer': { key: 'warn', icon: 'cloud-alert', text: 'Há uma versão mais nova no Drive' },
+    conflict: { key: 'error', icon: 'cloud-alert', text: 'Conflito com o Google Drive — clique para resolver' },
+    error: { key: 'warn', icon: 'cloud-alert', text: 'Salvo localmente · falha ao enviar ao Drive' },
+  };
+  var localStatus = 'idle', cloudStatus = 'off';
+
+  function statusMarkup() {
+    var st = STATUS[localStatus] || STATUS.idle;
+    var key = STATUS[localStatus] ? localStatus : 'idle';
+    // Falha local e "salvando" têm prioridade; com o local em dia, quem fala é o Drive.
+    if (localStatus !== 'error' && localStatus !== 'saving' && CLOUD[cloudStatus]) {
+      st = CLOUD[cloudStatus]; key = st.key;
+    }
+    var title = st.text + (onOpenCloud ? ' — clique para ver o Google Drive' : '');
+    return '<button type="button" class="status-badge ' + key + '" title="' + title + '" aria-label="' + title + '">' +
+      GDC.icon(st.icon, { size: 15 }) + '<span class="status-badge-text">' + st.text + '</span></button>';
   }
 
   function mount(container, opts) {
     currentTheme = opts.theme;
     onToggleTheme = opts.onToggleTheme;
     onGotoProjects = opts.onGotoProjects;
+    onOpenCloud = opts.onOpenCloud;
     var tabsHtml = opts.tabsHtml || '';
     // Subtítulo mostra o nome do projeto aberto no lugar do texto genérico, quando disponível —
     // ajuda a não confundir qual projeto está ativo quando existe mais de um salvo no navegador.
@@ -57,7 +76,7 @@
       '    </div>' +
       '    <div class="header-actions">' +
       (onGotoProjects ? '      <button type="button" id="gdc-goto-projects" class="btn-ghost py-2 text-xs" title="Ver todos os projetos salvos neste navegador">' + GDC.icon('box', { size: 14 }) + 'Projetos</button>' : '') +
-      '      <span id="gdc-save-status">' + statusMarkup('idle') + '</span>' +
+      '      <span id="gdc-save-status">' + statusMarkup() + '</span>' +
       '      <button type="button" id="gdc-theme-toggle" class="btn-ghost h-9 w-9 p-0" aria-label="Alternar tema"></button>' +
       '    </div>' +
       '  </div>' +
@@ -72,6 +91,10 @@
 
     themeBtn.addEventListener('click', function () {
       if (onToggleTheme) onToggleTheme();
+    });
+
+    statusEl.addEventListener('click', function (e) {
+      if (onOpenCloud && e.target.closest('.status-badge')) onOpenCloud();
     });
 
     var projectsBtn = container.querySelector('#gdc-goto-projects');
@@ -103,8 +126,14 @@
   }
 
   function setStatus(status) {
-    if (statusEl) statusEl.innerHTML = statusMarkup(status);
+    localStatus = status;
+    if (statusEl) statusEl.innerHTML = statusMarkup();
   }
 
-  GDC.ui.header = { mount: mount, setStatus: setStatus, setTheme: setTheme };
+  function setCloudStatus(status) {
+    cloudStatus = status;
+    if (statusEl) statusEl.innerHTML = statusMarkup();
+  }
+
+  GDC.ui.header = { mount: mount, setStatus: setStatus, setCloudStatus: setCloudStatus, setTheme: setTheme };
 }(window));

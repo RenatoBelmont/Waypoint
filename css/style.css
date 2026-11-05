@@ -478,19 +478,22 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .header-actions { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; }
 .header-nav { padding-bottom: .75rem; }
 
-.status-badge { display: inline-flex; align-items: center; border-radius: 9999px; padding: .3125rem; font-size: .75rem; font-weight: 500; cursor: default; outline: none; transition: padding .2s; }
+.status-badge { display: inline-flex; align-items: center; border: 0; border-radius: 9999px; padding: .3125rem; font: inherit; font-size: .75rem; font-weight: 500; cursor: pointer; outline: none; transition: padding .2s; }
 /* Texto recolhido (só o ícone aparece); abre pra esquerda ao passar o mouse/focar. */
 .status-badge-text { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width .25s ease, opacity .2s ease, margin .25s ease; }
-.status-badge:hover, .status-badge:focus-visible, .status-badge.error { padding: .3125rem .625rem; }
+.status-badge:hover, .status-badge:focus-visible, .status-badge.error, .status-badge.warn { padding: .3125rem .625rem; }
 .status-badge:hover .status-badge-text,
 .status-badge:focus-visible .status-badge-text,
-.status-badge.error .status-badge-text { max-width: 16rem; opacity: 1; margin-left: .375rem; }
+.status-badge.error .status-badge-text,
+.status-badge.warn .status-badge-text { max-width: 22rem; opacity: 1; margin-left: .375rem; }
 .status-badge.saving svg { animation: status-pulse 1s ease-in-out infinite; }
 @keyframes status-pulse { 50% { opacity: .35; } }
 .status-badge.idle { background-color: rgb(var(--bg-surface-2)); color: rgb(var(--text-muted)); }
 .status-badge.saving { background-color: rgb(var(--bg-surface-2)); color: rgb(var(--text-secondary)); }
 .status-badge.saved { background-color: rgba(16, 185, 129, .1); color: #10b981; }
 .status-badge.error { background-color: rgba(244, 63, 94, .1); color: #f43f5e; }
+.status-badge.warn { background-color: rgba(245, 158, 11, .12); color: #b45309; }
+.dark .status-badge.warn { color: #fbbf24; }
 .dark .status-badge.saved { color: #34d399; }
 .dark .status-badge.error { color: #fb7185; }
 
@@ -2475,3 +2478,20 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
 .at-picker-alpha { background-image: linear-gradient(45deg, rgb(0 0 0 / .06) 25%, transparent 25%, transparent 75%, rgb(0 0 0 / .06) 75%), linear-gradient(45deg, rgb(0 0 0 / .06) 25%, transparent 25%, transparent 75%, rgb(0 0 0 / .06) 75%); background-size: 10px 10px; background-position: 0 0, 5px 5px; }
 .at-picker-item:hover { border-color: rgb(var(--border-hover)); }
 .at-picker-on { border-color: #f59e0b; }
+
+/* ---------- Google Drive (js/ui/cloudPanel.js) ---------- */
+.cl-toggle { display: flex; gap: .625rem; align-items: flex-start; font-size: .8125rem; color: rgb(var(--text-secondary)); cursor: pointer; }
+.cl-toggle input { margin-top: .2rem; accent-color: #f59e0b; }
+.cl-toggle strong { color: rgb(var(--text-primary)); }
+.cl-link { display: inline-flex; align-items: center; gap: .25rem; color: #d97706; text-decoration: underline; }
+.dark .cl-link { color: #fbbf24; }
+.bi-warn code { font-size: .6875rem; padding: 0 .25rem; border-radius: .25rem; background: rgb(var(--bg-surface-2)); }
+.cl-projects { padding: .875rem 1rem; display: flex; flex-direction: column; gap: .625rem; }
+.cl-projects-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.cl-projects-title { display: inline-flex; align-items: center; gap: .5rem; font-size: .875rem; font-weight: 700; color: rgb(var(--text-primary)); }
+.cl-remote-row { display: flex; align-items: center; gap: .75rem; padding: .5rem 0; border-top: 1px solid rgb(var(--border-default)); }
+.cl-error-text { color: #e11d48; }
+.cloud-busy { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; gap: .625rem; background: rgb(0 0 0 / .45); color: #fff; font-size: .875rem; font-weight: 600; }
+.cloud-busy svg { animation: cloud-spin 1s linear infinite; }
+@keyframes cloud-spin { to { transform: rotate(360deg); } }
+[data-cl-list] > p { margin-bottom: .25rem; }

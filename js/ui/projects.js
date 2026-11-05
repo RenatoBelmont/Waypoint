@@ -5,7 +5,7 @@
   var GDC = global.GDC = global.GDC || {};
   GDC.ui = GDC.ui || {};
 
-  var root, onOpen, onCreate, onRename, onDelete, onToggleTheme;
+  var root, onOpen, onCreate, onRename, onDelete, onToggleTheme, afterRender;
   var creating = false;
   var currentTheme = 'dark';
   var viewMode = 'grid';
@@ -154,10 +154,12 @@
       '    </div>' +
       (creating ? newProjectFormMarkup() : '') +
       '    <div class="mt-4">' + listHtml + '</div>' +
+      '    <div id="proj-cloud" class="mt-4"></div>' +
       '  </div>' +
       '</div>';
 
     bindEvents();
+    if (afterRender) afterRender(root.querySelector('#proj-cloud'));
   }
 
   function bindEvents() {
@@ -234,6 +236,7 @@
     onRename = opts.onRenameProject;
     onDelete = opts.onDeleteProject;
     onToggleTheme = opts.onToggleTheme;
+    afterRender = opts.afterRender;
     currentTheme = opts.theme || 'dark';
     viewMode = readStoredViewMode();
     var projects = GDC.listProjects ? GDC.listProjects() : [];

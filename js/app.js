@@ -48,6 +48,7 @@
       var ok = GDC.saveDocumentToStorage(state.projectId, state.doc);
       state.saveStatus = ok ? 'saved' : 'error';
       GDC.ui.header.setStatus(state.saveStatus);
+      if (ok && GDC.cloud) GDC.cloud.noteLocalSave();
       // Reaproveita o mesmo debounce do autosave pra recalcular a bolinha de aviso da aba Saúde — não
       // faz sentido consultar o IndexedDB (imagens órfãs) a cada tecla digitada, só depois que o
       // usuário para de mexer, igual o autosave em si.
@@ -63,6 +64,8 @@
     clearTimeout(saveTimer); saveTimer = null;
     var ok = GDC.saveDocumentToStorage(state.projectId, state.doc);
     state.saveStatus = ok ? 'saved' : 'error';
+    // Não dá pra esperar um upload ao fechar a aba: fica marcado como pendente e sobe na próxima abertura.
+    if (ok && GDC.cloud) GDC.cloud.noteLocalSave();
   }
   global.addEventListener('pagehide', flushAutosave);
   global.addEventListener('beforeunload', flushAutosave);
@@ -804,9 +807,16 @@
 
   function mountProjectSwitcher() {
     document.getElementById('root').innerHTML = '<div id="gdc-projects"></div>';
+    GDC.cloud.preload();
     GDC.ui.projects.mount(document.getElementById('gdc-projects'), {
       theme: state.theme,
       onToggleTheme: toggleTheme,
+      // Seção "No Google Drive" (projetos da nuvem que ainda não estão neste navegador).
+      afterRender: function (el) {
+        GDC.ui.cloudPanel.renderProjectsSection(el, {
+          onOpen: function (id) { GDC.setActiveProjectId(id); global.location.reload(); },
+        });
+      },
       onOpenProject: function (id) {
         GDC.setActiveProjectId(id);
         global.location.reload();
@@ -818,10 +828,12 @@
       },
       onRenameProject: function (id, name) {
         GDC.renameProject(id, name);
+        GDC.cloud.markDirty(id); // o nome novo vai pro Drive quando o projeto for aberto
         GDC.ui.projects.render();
       },
       onDeleteProject: function (id) {
         GDC.deleteProject(id);
+        GDC.cloud.forget(id);
         GDC.ui.projects.render();
       },
     });
@@ -859,6 +871,7 @@
       tabsHtml: tabsMarkup(projectType),
       projectName: meta ? meta.name : state.doc.title,
       onGotoProjects: gotoProjectSwitcher,
+      onOpenCloud: function () { GDC.ui.cloudPanel.openPanel(); },
     });
 
     bindTabEvents();
@@ -983,11 +996,52 @@
     GDC.ui.footer.mount(document.getElementById('gdc-footer'));
 
     state.loaded = true;
+    attachCloud();
     if (purgeExpiredTrash()) {
       GDC.ui.kanban.syncState(state.doc.kanban);
       GDC.ui.kanban.reset(state.doc.kanban);
       scheduleAutosave();
     }
+  }
+
+  // ---------- Google Drive (js/cloudDrive.js + js/ui/cloudPanel.js) ----------
+
+  /** Depois de baixar o projeto do Drive para o localStorage: recarrega SEM regravar o doc antigo da
+   *  memória por cima (o autosave pendente e o flush do pagehide gravariam a versão velha). */
+  function reloadAfterPull() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    state.loaded = false;
+    global.location.reload();
+  }
+
+  function showCloudBusy(text) {
+    document.body.insertAdjacentHTML('beforeend', '<div class="cloud-busy" role="status">' +
+      GDC.icon('loader-2', { size: 16 }) + '<span>' + text + '</span></div>');
+  }
+
+  function attachCloud() {
+    GDC.cloud.preload();
+    GDC.cloud.subscribe(function (s) { GDC.ui.header.setCloudStatus(s.status); });
+    GDC.ui.cloudPanel.setHooks({ onPulled: reloadAfterPull });
+    GDC.cloud.attach({
+      projectId: state.projectId,
+      getDoc: function () { return state.doc; },
+      getMeta: function () {
+        var m = GDC.findProjectMeta(state.projectId);
+        return { name: m ? m.name : state.doc.title, type: state.doc.projectType };
+      },
+      isReadOnly: function () { return !!state.readOnly; },
+      // Sincronia automática: o Drive tem uma versão mais nova e aqui não há nada pendente — baixa.
+      onRemoteNewer: function (remote) {
+        if (GDC.cloud.projState(state.projectId).dirty) { GDC.ui.cloudPanel.openConflict(remote); return; }
+        showCloudBusy('Baixando a versão mais nova do Google Drive...');
+        GDC.cloud.pull().then(reloadAfterPull).catch(function (e) {
+          var busy = document.querySelector('.cloud-busy'); if (busy) busy.remove();
+          showImportError(e.message);
+        });
+      },
+      onConflict: function (remote) { GDC.ui.cloudPanel.openConflict(remote); },
+    });
   }
 
   function init() {
