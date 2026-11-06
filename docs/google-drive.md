@@ -28,7 +28,7 @@ clique em **Continuar**.
 1. Em **Clientes** (ou "Credenciais → Criar credenciais → ID do cliente OAuth"), escolha o tipo
    **Aplicativo da Web**.
 2. Em **Origens JavaScript autorizadas**, adicione:
-   - `https://renatobelmont.github.io` (só a origem, sem `/Waypoint/`)
+   - `https://waypoint-cosmic-valley.vercel.app` e `https://waypoint-omega-liard.vercel.app` (só a origem, sem barra no final)
    - opcional, para testar localmente: `http://localhost:8000`
 3. Não precisa de URI de redirecionamento.
 4. Copie o **ID do cliente** (termina em `.apps.googleusercontent.com`).
@@ -41,7 +41,7 @@ Cole o ID em `js/cloudConfig.js`:
 GDC.GOOGLE_CLIENT_ID = '1234567890-abc123.apps.googleusercontent.com';
 ```
 
-Depois faça o commit e o push. O GitHub Pages atualiza em 1 ou 2 minutos. O ID não é segredo: ele só
+Depois faça o commit e o push. O Vercel publica em menos de 1 minuto. O ID não é segredo: ele só
 funciona nas origens autorizadas no passo 3.
 
 ## Como funciona no dia a dia
@@ -59,7 +59,7 @@ funciona nas origens autorizadas no passo 3.
 - **Sessão de 1 hora**: sem servidor, o Google só dá acesso por cerca de 1 hora. Quando vence, o
   selo fica âmbar ("clique para reconectar"). O trabalho continua salvo no computador e vai para o
   Drive depois de reconectar.
-- **Não funciona via `file://`**: o login do Google exige um site. Use o endereço do GitHub Pages
+- **Não funciona via `file://`**: o login do Google exige um site. Use o endereço do Vercel
   (ou `localhost`).
 
 No Drive, cada projeto é um `<nome>.waypoint.json` (o mesmo formato do "Exportar JSON"). Imagens e

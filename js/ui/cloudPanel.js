@@ -100,7 +100,7 @@
   }
   function fileHelp() {
     return '<ul class="bi-warns">' + note('warn',
-      'O login do Google não funciona com o app aberto direto do arquivo (file://). Abra o Waypoint pelo site (GitHub Pages) para usar o Drive — os projetos daqui podem ir pra lá com o "Backup completo".') + '</ul>';
+      'O login do Google não funciona com o app aberto direto do arquivo (file://). Abra o Waypoint pelo site (Vercel) para usar o Drive — os projetos daqui podem ir pra lá com o "Backup completo".') + '</ul>';
   }
 
   function panelBody(s) {
