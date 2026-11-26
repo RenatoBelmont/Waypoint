@@ -133,19 +133,8 @@
       themeBtnHtml +
       '  <div class="projects-screen-inner">' +
       '    <div class="mb-8 text-center">' +
-      // width:fit-content é essencial aqui — sem ela, o grid 2x2 do logo (que só tem regras de
-      // colunas/gap, sem largura própria) vira um bloco normal e herda 100% da largura do container
-      // (~56rem), esparramando as 4 bolinhas pela tela inteira em vez de ficar compacto (bug
-      // reportado: bolinhas em cantos opostos). No header isso nunca acontecia porque lá o logo é
-      // item de um flex container, que naturalmente encolhe ao conteúdo — aqui, dentro de um bloco
-      // centralizado por texto, precisa da largura explícita.
-      '      <div class="gdc-logo-grid surface-2 mx-auto" style="width:fit-content">' +
-      '        <span class="h-2.5 w-2.5 bg-amber-400"></span>' +
-      '        <span class="h-2.5 w-2.5 bg-emerald-400"></span>' +
-      '        <span class="h-2.5 w-2.5 bg-pink-400"></span>' +
-      '        <span class="h-2.5 w-2.5 bg-blue-400"></span>' +
-      '      </div>' +
-      '      <h1 class="mt-3 font-display text-2xl font-bold text-primary">Waypoint</h1>' +
+      '      <span class="mark mx-auto">' + GDC.ui.header.MARK_SVG + '</span>' +
+      '      <h1 class="mt-3 page-title">Waypoint</h1>' +
       '      <p class="mt-1 text-secondary">Escolha um projeto para abrir, ou crie um novo.</p>' +
       '    </div>' +
       '    <div class="projects-toolbar">' +

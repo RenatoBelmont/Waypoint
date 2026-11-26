@@ -34,6 +34,7 @@
 
   function applyTheme(theme) {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem(GDC.THEME_STORAGE_KEY, theme); } catch (e) { /* ignore */ }
   }
 
@@ -681,32 +682,35 @@
   // como uma aba vazia sem sentido.
   function tabsMarkup(projectType) {
     var skilltreeTab = projectType === 'boardgame' ? '' :
-      '  <button type="button" class="main-tab-btn" data-tab="skilltree">' + GDC.icon('workflow', { size: 15 }) + 'Habilidades</button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="skilltree">' + GDC.icon('workflow', { size: 18 }) + 'Habilidades</button>' +
       '';
     // Mapas (planta de fase top-down) é level design de jogo digital — fica de fora em boardgame.
     var mapsTab = projectType !== 'jogo-digital' ? '' :
-      '  <button type="button" class="main-tab-btn" data-tab="maps">' + GDC.icon('map', { size: 15 }) + 'Mapas</button>';
+      '  <button type="button" class="main-tab-btn" data-tab="maps">' + GDC.icon('map', { size: 18 }) + 'Mapas</button>';
     return (
-      '<nav class="main-tabs" id="gdc-main-tabs">' +
-      '  <button type="button" class="main-tab-btn" data-tab="gdc">' + GDC.icon('file-text', { size: 15 }) + 'GDC</button>' +
-      '  <button type="button" class="main-tab-btn" data-tab="kanban">' + GDC.icon('trello', { size: 15 }) + 'Kanban</button>' +
-      '  <button type="button" class="main-tab-btn" data-tab="codex">' + GDC.icon('book-open', { size: 15 }) + 'Codex</button>' +
-      '  <button type="button" class="main-tab-btn" data-tab="arte">' + GDC.icon('palette', { size: 15 }) + 'Arte</button>' +
-      '  <button type="button" class="main-tab-btn" data-tab="notes">' + GDC.icon('sticky-note', { size: 15 }) + 'Notas</button>' +
-      '  <button type="button" class="main-tab-btn" data-tab="mural">' + GDC.icon('layout-dashboard', { size: 15 }) + 'Mural</button>' +
+      '<nav class="main-tabs nav" id="gdc-main-tabs">' +
+      '  <button type="button" class="main-tab-btn" data-tab="gdc">' + GDC.icon('file-text', { size: 18 }) + 'GDC</button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="kanban">' + GDC.icon('trello', { size: 18 }) + 'Kanban</button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="codex">' + GDC.icon('book-open', { size: 18 }) + 'Codex</button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="arte">' + GDC.icon('palette', { size: 18 }) + 'Arte</button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="notes">' + GDC.icon('sticky-note', { size: 18 }) + 'Notas</button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="mural">' + GDC.icon('layout-dashboard', { size: 18 }) + 'Mural</button>' +
       skilltreeTab +
       mapsTab +
-      '  <button type="button" class="main-tab-btn" data-tab="ferramentas">' + GDC.icon('wrench', { size: 15 }) + 'Ferramentas</button>' +
-      '  <button type="button" class="main-tab-btn" data-tab="saude">' + GDC.icon('activity', { size: 15 }) + 'Saúde<span class="tab-notify-dot" data-tab-notify="saude" title="Há avisos importantes na aba Saúde" hidden></span></button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="ferramentas">' + GDC.icon('wrench', { size: 18 }) + 'Ferramentas</button>' +
+      '  <button type="button" class="main-tab-btn" data-tab="saude">' + GDC.icon('activity', { size: 18 }) + 'Saúde<span class="tab-notify-dot" data-tab-notify="saude" title="Há avisos importantes na aba Saúde" hidden></span></button>' +
       '</nav>'
     );
   }
 
   function buildShell(projectType) {
     var root = document.getElementById('root');
+    // Layout do Bancada: #gdc-header rende o trilho lateral e o cabeçalho fixo (display: contents no
+    // CSS, os dois entram direto na grade .wp-app); as abas ficam em .wp-main.
     root.innerHTML =
-      '<div class="min-h-screen bg-app">' +
+      '<div class="wp-app">' +
       '  <div id="gdc-header"></div>' +
+      '  <main class="wp-main">' +
       '  <div id="gdc-import-toast" class="import-toast" style="display:none">' +
       GDC.icon('alert-circle', { size: 16, className: 'flex-shrink-0' }) +
       '    <span id="gdc-import-toast-text"></span>' +
@@ -753,6 +757,7 @@
       '  <div class="tab-panel" data-tab-panel="ferramentas"><div id="gdc-tools"></div></div>' +
       '  <div class="tab-panel" data-tab-panel="saude"><div id="gdc-health"></div></div>' +
       '  <div id="gdc-footer"></div>' +
+      '  </main>' +
       '</div>';
   }
 
@@ -767,6 +772,12 @@
     document.querySelectorAll('[data-tab]').forEach(function (btn) {
       btn.classList.toggle('main-tab-btn-active', btn.getAttribute('data-tab') === tab);
     });
+    // Título do cabeçalho = título da aba (o h2 do bloco de abertura de cada módulo, que o CSS esconde
+    // pra não repetir); sem ele, o rótulo do trilho.
+    var panel = document.querySelector('[data-tab-panel="' + tab + '"]');
+    var heading = panel && panel.querySelector('.hero-badge ~ h2');
+    var tabBtn = document.querySelector('[data-tab="' + tab + '"]');
+    GDC.ui.header.setPage(tab, heading ? heading.textContent : (tabBtn ? tabBtn.getAttribute('data-label') : ''));
     if (tab === 'saude' && GDC.ui.health) GDC.ui.health.update(state.doc);
     // Entradas do Codex podem ter mudado desde o último render (opções de "ligar ao Codex").
     if (tab === 'arte' && GDC.ui.artDirection) GDC.ui.artDirection.render();
@@ -1021,7 +1032,7 @@
 
   function attachCloud() {
     GDC.cloud.preload();
-    GDC.cloud.subscribe(function (s) { GDC.ui.header.setCloudStatus(s.status); });
+    GDC.cloud.subscribe(function (s) { GDC.ui.header.setCloudStatus(s.status, s.project && s.project.syncedAt); });
     GDC.ui.cloudPanel.setHooks({ onPulled: reloadAfterPull });
     GDC.cloud.attach({
       projectId: state.projectId,

@@ -29,16 +29,16 @@
     var charCount = value.length;
     var isFilled = charCount >= meta.minChars;
     return (
-      '<div class="section-card-item" data-section="' + meta.id + '" style="border-left-color:' + meta.color + '80">' +
+      '<div class="section-card-item" data-section="' + meta.id + '">' +
       '  <div class="mb-2.5 flex items-center justify-between">' +
       '    <div class="flex items-center gap-2.5">' +
-      '      <span class="h-2.5 w-2.5 rounded-full" style="background-color:' + meta.color + '"></span>' +
+      '      <span class="cat-swatch" style="background-color:' + meta.color + '"></span>' +
       '      <h4 class="font-display text-sm font-semibold text-primary">' + escapeHtml(meta.label) + '</h4>' +
       '    </div>' +
       '  </div>' +
       '  <textarea class="input-field resize-y" rows="3" placeholder="' + escapeHtml(meta.placeholder) + '" data-field="textarea">' + escapeHtml(value) + '</textarea>' +
       '  <div class="mt-2 flex items-center justify-between text-xs">' +
-      '    <span data-field="count" class="' + (isFilled ? 'text-emerald-500' : 'text-muted') + '">' + charCount + '/' + meta.minChars + ' caracteres</span>' +
+      '    <span data-field="count" class="font-mono ' + (isFilled ? 'text-emerald-500' : 'text-muted') + '">' + charCount + '/' + meta.minChars + ' caracteres</span>' +
       '    <span data-field="complete" class="text-emerald-500/80" style="' + (isFilled ? '' : 'display:none') + '">Completo</span>' +
       '  </div>' +
       '</div>'
@@ -64,13 +64,13 @@
       '  <div class="card-surface p-5">' +
       '    <div class="mb-4 flex items-center justify-between">' +
       '      <div>' +
-      '        <h2 class="font-display text-sm font-semibold text-primary">Fichas do GDC</h2>' +
+      '        <h2 class="panel-title-sm">Fichas do GDC</h2>' +
       '        <p class="text-xs text-muted">Preencha cada seção — o GDD é atualizado em tempo real na aba ao lado.</p>' +
       '        <button type="button" class="btn-ghost mt-2 py-1 text-xs" data-gl="toggle-edit">' + GDC.icon('settings-2', { size: 12 }) + 'Personalizar seções</button>' +
       '      </div>' +
       '      <div class="text-right">' +
-      '        <p class="font-display text-2xl font-bold text-primary" id="gdc-progress-pct">' + stats.progress + '%</p>' +
-      '        <p class="text-xs text-muted" id="gdc-progress-count">' + stats.filledCount + '/' + activeSections.length + ' campos</p>' +
+      '        <p class="font-mono text-2xl font-medium text-primary" id="gdc-progress-pct">' + stats.progress + '%</p>' +
+      '        <p class="font-mono text-xs text-muted" id="gdc-progress-count">' + stats.filledCount + '/' + activeSections.length + ' campos</p>' +
       '      </div>' +
       '    </div>' +
       '    <div class="progress-bar-track mb-3">' +
@@ -82,8 +82,8 @@
       '    </div>' +
       '  </div>' +
       '  <div class="card-surface p-5">' +
-      '    <label class="mb-2 block text-xs font-semibold uppercase tracking-wide text-muted">Título do Projeto</label>' +
-      '    <input type="text" id="gdc-title-input" class="input-field font-display text-lg" placeholder="Jogo sem título" value="' + escapeHtml(doc.title) + '" />' +
+      '    <label class="field-label" for="gdc-title-input">Título do projeto</label>' +
+      '    <input type="text" id="gdc-title-input" class="input-field text-lg" placeholder="Jogo sem título" value="' + escapeHtml(doc.title) + '" />' +
       '  </div>' +
       (activeGroups.length ? activeGroups.map(function (g) { return groupMarkup(g, doc); }).join('')
         : '<p class="text-center text-sm text-muted">Nenhuma seção — clique em "Personalizar seções" para criar.</p>') +

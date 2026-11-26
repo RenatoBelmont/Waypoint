@@ -25,12 +25,7 @@
     if (!hasContent(doc)) {
       return (
         '<div class="preview-empty">' +
-        '  <div class="mb-4 gdc-logo-grid surface-2">' +
-        '    <span class="h-6 w-6 bg-amber-400/20"></span>' +
-        '    <span class="h-6 w-6 bg-emerald-400/20"></span>' +
-        '    <span class="h-6 w-6 bg-pink-400/20"></span>' +
-        '    <span class="h-6 w-6 bg-blue-400/20"></span>' +
-        '  </div>' +
+        '  <div class="preview-empty-icon">' + GDC.icon('file-text', { size: 22 }) + '</div>' +
         '  <p class="font-display text-base font-semibold text-secondary">Seu GDD vai aparecer aqui</p>' +
         '  <p class="mt-1 text-sm text-muted">Preencha uma ficha ao lado — o GDD atualiza em tempo real.</p>' +
         '</div>'
@@ -51,7 +46,7 @@
       }).join('');
       return (
         '<div class="gdd-group-stack">' +
-        '  <p class="text-xs font-semibold uppercase tracking-wider text-muted">' + escapeHtml(group.label) + '</p>' +
+        '  <h3 class="gdd-group-title">' + escapeHtml(group.label) + '</h3>' +
         sectionsHtml +
         '</div>'
       );
@@ -60,8 +55,8 @@
     return (
       '<article class="space-y-7">' +
       '  <div>' +
-      '    <p class="text-xs font-semibold uppercase tracking-wider text-muted">GDD — Game Design Document</p>' +
-      '    <h2 class="mt-1 font-display text-2xl font-bold text-primary">' + escapeHtml(doc.title.trim() || 'Jogo sem título') + '</h2>' +
+      '    <h2 class="gdd-doc-title">' + escapeHtml(doc.title.trim() || 'Jogo sem título') + '</h2>' +
+      '    <p class="mt-1 text-sm text-muted">Game Design Document</p>' +
       '  </div>' +
       groupsHtml +
       '</article>'
@@ -74,12 +69,7 @@
       '<div class="card-surface preview-panel">' +
       '  <div class="preview-header">' +
       '    <div class="flex items-center gap-2">' +
-      '      <div class="preview-dots">' +
-      '        <span class="bg-rose-500/60"></span>' +
-      '        <span class="bg-amber-500/60"></span>' +
-      '        <span class="bg-emerald-500/60"></span>' +
-      '      </div>' +
-      '      <h3 class="ml-2 font-display text-sm font-semibold text-primary">GDD gerado</h3>' +
+      '      <h3 class="panel-title-sm">GDD gerado</h3>' +
       '    </div>' +
       '    <div class="flex items-center gap-2">' +
       '      <button type="button" id="gdc-preview-copy" class="btn-ghost px-3 py-1.5 text-xs" title="Copiar como Markdown"></button>' +

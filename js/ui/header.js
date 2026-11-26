@@ -5,8 +5,9 @@
   var GDC = global.GDC = global.GDC || {};
   GDC.ui = GDC.ui || {};
 
-  var statusEl, themeBtn, currentTheme;
+  var statusEl, themeBtn, titleEl, railEl, moreBtn, sheetEl, currentTheme;
   var onToggleTheme, onGotoProjects, onOpenCloud;
+  var lastSavedAt = 0, lastSyncedAt = 0;
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, function (c) {
@@ -14,37 +15,63 @@
     });
   }
 
-  // Só o ícone de nuvem fica visível; o texto expande ao passar o mouse (ou focar com Tab) — pedido do
-  // Renato. Exceção: "Falha ao salvar" fica sempre aberto, porque é um aviso que não pode passar batido.
-  var STATUS = {
-    saving: { icon: 'cloud-upload', text: 'Salvando...' },
-    saved: { icon: 'cloud-check', text: 'Alterações salvas localmente' },
-    error: { icon: 'cloud-alert', text: 'Falha ao salvar' },
-    idle: { icon: 'cloud-off', text: 'Alterações não salvas' },
-  };
+  function hhmm(ts) {
+    var d = new Date(ts), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  // Status de salvamento do Bancada: pílula com ponto + texto curto, sempre visível. Também é o botão
+  // que abre o painel do Google Drive (js/ui/cloudPanel.js).
+  function localText(status) {
+    if (status === 'saving') return { key: 'saving', text: 'Salvando…' };
+    if (status === 'error') return { key: 'error', text: 'Não salvou neste navegador' };
+    if (status === 'saved' && lastSavedAt) return { key: 'saved', text: 'Salvo às ' + hhmm(lastSavedAt) };
+    return { key: 'saved', text: 'Salvo neste navegador' };
+  }
   // Com o Google Drive conectado (js/cloudDrive.js), o mesmo selo conta também a situação da nuvem.
-  // 'warn' (âmbar) também fica sempre aberto: o Drive parou de receber as alterações.
-  var CLOUD = {
-    pending: { key: 'saving', icon: 'cloud-upload', text: 'Salvo localmente · enviando ao Drive...' },
-    syncing: { key: 'saving', icon: 'cloud-upload', text: 'Salvo localmente · enviando ao Drive...' },
-    synced: { key: 'saved', icon: 'cloud-check', text: 'Salvo neste computador e no Google Drive' },
-    'needs-auth': { key: 'warn', icon: 'cloud-off', text: 'Salvo localmente · clique para reconectar ao Drive' },
-    'remote-newer': { key: 'warn', icon: 'cloud-alert', text: 'Há uma versão mais nova no Drive' },
-    conflict: { key: 'error', icon: 'cloud-alert', text: 'Conflito com o Google Drive — clique para resolver' },
-    error: { key: 'warn', icon: 'cloud-alert', text: 'Salvo localmente · falha ao enviar ao Drive' },
-  };
+  // 'warn' e 'error' pedem uma ação: o Drive parou de receber as alterações.
+  function cloudText(status) {
+    switch (status) {
+      case 'pending': case 'syncing': return { key: 'saving', text: 'Enviando ao Drive…' };
+      case 'synced': return { key: 'saved', text: lastSyncedAt ? 'No Drive às ' + hhmm(lastSyncedAt) : 'Salvo no Drive' };
+      case 'needs-auth': return { key: 'warn', text: 'Reconecte o Drive' };
+      case 'remote-newer': return { key: 'warn', text: 'Versão nova no Drive' };
+      case 'conflict': return { key: 'error', text: 'Conflito com o Drive' };
+      case 'error': return { key: 'warn', text: 'Drive não recebeu' };
+      default: return null;
+    }
+  }
   var localStatus = 'idle', cloudStatus = 'off';
 
   function statusMarkup() {
-    var st = STATUS[localStatus] || STATUS.idle;
-    var key = STATUS[localStatus] ? localStatus : 'idle';
+    var st = localText(localStatus);
     // Falha local e "salvando" têm prioridade; com o local em dia, quem fala é o Drive.
-    if (localStatus !== 'error' && localStatus !== 'saving' && CLOUD[cloudStatus]) {
-      st = CLOUD[cloudStatus]; key = st.key;
-    }
-    var title = st.text + (onOpenCloud ? ' — clique para ver o Google Drive' : '');
-    return '<button type="button" class="status-badge ' + key + '" title="' + title + '" aria-label="' + title + '">' +
-      GDC.icon(st.icon, { size: 15 }) + '<span class="status-badge-text">' + st.text + '</span></button>';
+    if (localStatus !== 'error' && localStatus !== 'saving') st = cloudText(cloudStatus) || st;
+    var title = st.text + (onOpenCloud ? ' — abrir o painel do Google Drive' : '');
+    return '<button type="button" class="status-badge ' + st.key + '" role="status" title="' + title + '" aria-label="' + title + '">' +
+      '<span class="status-dot" aria-hidden="true"></span><span class="status-badge-text">' + st.text + '</span></button>';
+  }
+
+  // Marca do Waypoint no espaço de 44px do Bancada: o 2×2 do logo, desenhado em um tom só.
+  var MARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/>' +
+    '<rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>';
+
+  /** Rótulo das abas vira <span> (some no trilho só de ícones) e ganha title/aria-label. */
+  function decorateTabs(nav) {
+    nav.querySelectorAll('.main-tab-btn').forEach(function (btn) {
+      var label = '';
+      Array.prototype.slice.call(btn.childNodes).forEach(function (n) {
+        if (n.nodeType === 3 && n.textContent.trim()) {
+          label = n.textContent.trim();
+          var span = document.createElement('span');
+          span.className = 'nav-label';
+          span.textContent = label;
+          btn.replaceChild(span, n);
+        }
+      });
+      btn.classList.add('nav-item');
+      if (label) { btn.title = label; btn.setAttribute('data-label', label); }
+    });
   }
 
   function mount(container, opts) {
@@ -52,72 +79,83 @@
     onToggleTheme = opts.onToggleTheme;
     onGotoProjects = opts.onGotoProjects;
     onOpenCloud = opts.onOpenCloud;
-    var tabsHtml = opts.tabsHtml || '';
-    // Subtítulo mostra o nome do projeto aberto no lugar do texto genérico, quando disponível —
-    // ajuda a não confundir qual projeto está ativo quando existe mais de um salvo no navegador.
-    var subtitle = opts.projectName ? escapeHtml(opts.projectName) : 'Indie devs tools';
+    var projectName = opts.projectName ? escapeHtml(opts.projectName) : 'Projeto sem título';
 
-    // Mesmo padrão do 3D Workbench (pedido do Renato, pra os sistemas dele compartilharem um layout):
-    // linha 1 = identidade grande (ícone + nome + projeto aberto) à esquerda e ações à direita;
-    // linha 2 = faixa de abas ocupando a largura toda, distribuídas por igual, ícone sobre o rótulo.
-    // Só a faixa de abas fica presa no topo ao rolar (ver stickToTabs abaixo).
+    // Layout do Bancada: trilho lateral (marca + abas + Projetos/tema no rodapé) e cabeçalho fixo com a
+    // trilha "Projetos / nome", o título da aba aberta e o status de salvamento à direita.
     container.innerHTML =
-      '<header class="app-header">' +
-      '  <div class="row header-top">' +
-      '    <div class="header-brand">' +
-      '      <div class="gdc-logo-grid header-logo surface-2">' +
-      '        <span class="bg-amber-400"></span><span class="bg-emerald-400"></span>' +
-      '        <span class="bg-pink-400"></span><span class="bg-blue-400"></span>' +
-      '      </div>' +
-      '      <div class="min-w-0">' +
-      '        <h1 class="header-title font-display">Waypoint</h1>' +
-      '        <p class="header-subtitle">' + subtitle + '</p>' +
-      '      </div>' +
-      '    </div>' +
-      '    <div class="header-actions">' +
-      (onGotoProjects ? '      <button type="button" id="gdc-goto-projects" class="btn-ghost py-2 text-xs" title="Ver todos os projetos salvos neste navegador">' + GDC.icon('box', { size: 14 }) + 'Projetos</button>' : '') +
-      '      <span id="gdc-save-status">' + statusMarkup() + '</span>' +
-      '      <button type="button" id="gdc-theme-toggle" class="btn-ghost h-9 w-9 p-0" aria-label="Alternar tema"></button>' +
-      '    </div>' +
+      '<aside class="rail" aria-label="Navegação do projeto">' +
+      '  <div class="brand"><span class="mark">' + MARK_SVG + '</span>' +
+      '    <span class="brand-text"><b>Waypoint</b><small title="' + projectName + '">' + projectName + '</small></span></div>' +
+      '  <div class="rail-group"><p class="nav-h">Projeto</p>' + (opts.tabsHtml || '') + '</div>' +
+      '  <div class="rail-foot">' +
+      (onGotoProjects ? '    <button type="button" id="gdc-goto-projects" class="nav-item" title="Todos os projetos deste navegador">' + GDC.icon('box', { size: 18 }) + '<span class="nav-label">Projetos</span></button>' : '') +
+      '    <button type="button" id="gdc-theme-toggle" class="nav-item"></button>' +
       '  </div>' +
-      (tabsHtml ? '  <div class="row header-nav">' + tabsHtml + '</div>' : '') +
+      '  <button type="button" class="nav-item rail-more" aria-expanded="false" title="Mais abas">' + GDC.icon('ellipsis', { size: 18 }) + '<span class="nav-label">Mais</span></button>' +
+      '  <div class="rail-sheet" hidden></div>' +
+      '</aside>' +
+      '<header class="topbar">' +
+      '  <div class="topbar-title min-w-0">' +
+      '    <p class="crumbs">' + (onGotoProjects ? '<button type="button" data-crumb-projects>Projetos</button>' : 'Projetos') + '<span aria-hidden="true">/</span><span class="truncate">' + projectName + '</span></p>' +
+      '    <h1 class="page-title" id="gdc-page-title"></h1>' +
+      '  </div>' +
+      '  <div class="topbar-actions"><span id="gdc-save-status">' + statusMarkup() + '</span></div>' +
       '</header>';
 
-    stickToTabs(container.querySelector('.app-header'));
-
+    railEl = container.querySelector('.rail');
+    decorateTabs(railEl);
     statusEl = container.querySelector('#gdc-save-status');
     themeBtn = container.querySelector('#gdc-theme-toggle');
+    titleEl = container.querySelector('#gdc-page-title');
+    moreBtn = container.querySelector('.rail-more');
+    sheetEl = container.querySelector('.rail-sheet');
     renderThemeButton();
 
-    themeBtn.addEventListener('click', function () {
-      if (onToggleTheme) onToggleTheme();
-    });
-
+    themeBtn.addEventListener('click', function () { if (onToggleTheme) onToggleTheme(); });
     statusEl.addEventListener('click', function (e) {
       if (onOpenCloud && e.target.closest('.status-badge')) onOpenCloud();
     });
+    container.querySelectorAll('#gdc-goto-projects, [data-crumb-projects]').forEach(function (b) {
+      b.addEventListener('click', function () { if (onGotoProjects) onGotoProjects(); });
+    });
 
-    var projectsBtn = container.querySelector('#gdc-goto-projects');
-    if (projectsBtn) projectsBtn.addEventListener('click', function () {
-      if (onGotoProjects) onGotoProjects();
+    // Celular: barra inferior com 4 abas + "Mais" (folha com as demais, Projetos e tema).
+    moreBtn.addEventListener('click', function () { toggleSheet(sheetEl.hidden); });
+    sheetEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-proxy]'); if (!b) return;
+      var target = railEl.querySelector(b.getAttribute('data-proxy'));
+      toggleSheet(false);
+      if (target) target.click();
+    });
+    document.addEventListener('click', function (e) {
+      if (!sheetEl.hidden && !e.target.closest('.rail-sheet, .rail-more')) toggleSheet(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !sheetEl.hidden) { toggleSheet(false); moreBtn.focus(); }
     });
   }
 
-  /** O cabeçalho inteiro é sticky com `top` NEGATIVO igual à altura da linha de identidade: ao rolar,
-   *  essa linha sai da tela e a faixa de abas fica presa no topo (sticky num filho não funcionaria —
-   *  ele só gruda dentro da caixa do próprio pai, o header, que rola junto). */
-  function stickToTabs(headerEl) {
-    var top = headerEl && headerEl.querySelector('.header-top');
-    if (!top || !headerEl.querySelector('.header-nav')) return;
-    var apply = function () { headerEl.style.top = -top.offsetHeight + 'px'; };
-    apply();
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(apply).observe(top);
-    else global.addEventListener('resize', apply);
+  function toggleSheet(open) {
+    if (open) {
+      var items = Array.prototype.slice.call(railEl.querySelectorAll('.rail-group .main-tab-btn')).slice(4);
+      sheetEl.innerHTML = items.map(function (b) {
+        return '<button type="button" class="nav-item" data-proxy=\'[data-tab="' + b.getAttribute('data-tab') + '"]\'' +
+          (b.getAttribute('aria-current') ? ' aria-current="page"' : '') + '>' +
+          b.querySelector('svg').outerHTML + '<span class="nav-label">' + escapeHtml(b.getAttribute('data-label') || '') + '</span></button>';
+      }).join('') +
+        '<div class="rail-sheet-sep"></div>' +
+        (onGotoProjects ? '<button type="button" class="nav-item" data-proxy="#gdc-goto-projects">' + GDC.icon('box', { size: 18 }) + '<span class="nav-label">Projetos</span></button>' : '') +
+        '<button type="button" class="nav-item" data-proxy="#gdc-theme-toggle">' + themeBtn.innerHTML + '</button>';
+    }
+    sheetEl.hidden = !open;
+    moreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
 
   function renderThemeButton() {
-    themeBtn.title = currentTheme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro';
-    themeBtn.innerHTML = currentTheme === 'dark' ? GDC.icon('sun', { size: 16 }) : GDC.icon('moon', { size: 16 });
+    var dark = currentTheme === 'dark';
+    themeBtn.title = dark ? 'Mudar para tema claro' : 'Mudar para tema escuro';
+    themeBtn.innerHTML = GDC.icon(dark ? 'sun' : 'moon', { size: 18 }) + '<span class="nav-label">' + (dark ? 'Tema claro' : 'Tema escuro') + '</span>';
   }
 
   function setTheme(theme) {
@@ -125,15 +163,31 @@
     if (themeBtn) renderThemeButton();
   }
 
+  /** Aba aberta: título do cabeçalho e item ativo do trilho (o "Mais" fica ativo pelas abas da folha). */
+  function setPage(tab, title) {
+    if (titleEl) titleEl.textContent = title || '';
+    if (!railEl) return;
+    var tabs = Array.prototype.slice.call(railEl.querySelectorAll('.rail-group .main-tab-btn'));
+    tabs.forEach(function (b) {
+      if (b.getAttribute('data-tab') === tab) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    var idx = tabs.map(function (b) { return b.getAttribute('data-tab'); }).indexOf(tab);
+    moreBtn.classList.toggle('rail-more-current', idx >= 4);
+  }
+
   function setStatus(status) {
     localStatus = status;
+    if (status === 'saved') lastSavedAt = Date.now();
     if (statusEl) statusEl.innerHTML = statusMarkup();
   }
 
-  function setCloudStatus(status) {
+  /** syncedAt: hora do último envio deste projeto ao Drive (GDC.cloud.projState). */
+  function setCloudStatus(status, syncedAt) {
     cloudStatus = status;
+    lastSyncedAt = syncedAt || lastSyncedAt;
     if (statusEl) statusEl.innerHTML = statusMarkup();
   }
 
-  GDC.ui.header = { mount: mount, setStatus: setStatus, setCloudStatus: setCloudStatus, setTheme: setTheme };
+  GDC.ui.header = { MARK_SVG: MARK_SVG, mount: mount, setStatus: setStatus, setCloudStatus: setCloudStatus, setTheme: setTheme, setPage: setPage };
 }(window));
