@@ -140,7 +140,7 @@
 
   var STYLES = {
     sketch: {
-      label: 'Rascunho', bg: '#f6f2e8', grid: 'rgba(60,50,40,0.07)', floorGrid: 'rgba(60,50,40,0.16)', wall: '#2b2620',
+      label: 'Rascunho', bg: '#fde4b0', grid: 'rgba(60,50,40,0.07)', floorGrid: 'rgba(60,50,40,0.16)', wall: '#2b2620',
       hatch: 'rgba(43,38,32,0.5)', text: '#2b2620', halo: 'rgba(255,255,255,0.85)',
       prop: '#e9dfc9', floor: { room: '#ffffff', corridor: '#f1ece2', water: '#d4e8f4', danger: '#f6d3c6', secret: '#e9e3f2' },
       path: { main: '#c2410c', alt: '#2563eb', secret: '#6b7280' },
@@ -309,18 +309,24 @@
     };
 
     ctx.save();
-    // papel com grão (js/paperTexture.js), preso à grade: 1 ladrilho de 512 px = 16 células
+    // papel (js/paperTexture.js), preso à grade: 32 px do ladrilho = 1 célula (768×512 = 24×16)
     var paper = GDC.paperTexture ? GDC.paperTexture.pattern(ctx, S.bg, map.style === 'blueprint' ? 0.5 : 0.8, v.z / 32, -v.ox * v.z, -v.oy * v.z, function () { requestDraw(); }) : null;
     ctx.fillStyle = paper || S.bg;
     ctx.fillRect(0, 0, v.W, v.H);
 
-    if (o.showGrid && z >= 8) {
-      ctx.strokeStyle = S.grid;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (var gx = x0; gx <= x1; gx++) { var px = Math.round(sx(gx)) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, v.H); }
-      for (var gy = y0; gy <= y1; gy++) { var py = Math.round(sy(gy)) + 0.5; ctx.moveTo(0, py); ctx.lineTo(v.W, py); }
-      ctx.stroke();
+    // grade cartesiana (js/paperTexture.js): 1 unidade = 1 célula, forte a cada 5; a planta não tem
+    // borda, então cobre a tela inteira. A cor forte é a da linha do piso; afastando, vira 5 em 5.
+    if (o.showGrid) {
+      if (GDC.paperTexture && GDC.paperTexture.drawGrid) {
+        GDC.paperTexture.drawGrid(ctx, { z: z, ox: -v.ox * z, oy: -v.oy * z, x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9, W: v.W, H: v.H, unit: 1, minUnit: 1, color: S.floorGrid });
+      } else if (z >= 8) {
+        ctx.strokeStyle = S.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (var gx = x0; gx <= x1; gx++) { var px = Math.round(sx(gx)) + 0.5; ctx.moveTo(px, 0); ctx.lineTo(px, v.H); }
+        for (var gy = y0; gy <= y1; gy++) { var py = Math.round(sy(gy)) + 0.5; ctx.moveTo(0, py); ctx.lineTo(v.W, py); }
+        ctx.stroke();
+      }
     }
 
     var cells = map.cells;

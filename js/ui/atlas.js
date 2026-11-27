@@ -82,7 +82,7 @@
 
   var STYLES = {
     wasteland: { label: 'Árido', paper: '#cdb98f', paper2: '#a8926a', ink: '#3a2c1f', fill: '#efe2c2', grid: 'rgba(58,44,31,.22)' },
-    parchment: { label: 'Pergaminho', paper: '#efe3c4', paper2: '#d9c79c', ink: '#4a3a26', fill: '#fbf5e4', grid: 'rgba(74,58,38,.2)' },
+    parchment: { label: 'Pergaminho', paper: '#fde4b0', paper2: '#e3c58e', ink: '#4a3a26', fill: '#fbf5e4', grid: 'rgba(74,58,38,.2)' },
     blueprint: { label: 'Blueprint', grain: 0.6, paper: '#1d3b5c', paper2: '#16304c', ink: '#dbeafe', fill: '#2a5079', grid: 'rgba(219,234,254,.18)' },
     dark: { label: 'Escuro', paper: '#1b1d23', paper2: '#121418', ink: '#e5e7eb', fill: '#2a2d35', grid: 'rgba(229,231,235,.14)' },
   };
@@ -999,6 +999,20 @@
     if (selected) { c.save(); c.strokeStyle = '#3b82f6'; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.strokeRect(p[0] - R * 1.3, p[1] - R * 1.3, R * 2.6, R * 2.6); c.restore(); }
   }
 
+  /** Grade cartesiana na superfície do mapa (js/paperTexture.js), por baixo do conteúdo. Unidade:
+   *  1/5 do quadrante no mapa-múndi (a linha forte cai na divisa dos quadrantes A1, B2...); no
+   *  hexagonal, o lado do hexágono; no radial, 1/20 do raio. */
+  function drawSurfaceGrid(c, map, S, v, W, H) {
+    if (!GDC.paperTexture || !GDC.paperTexture.drawGrid) return;
+    var b = mapBounds(map);
+    var unit = map.kind === 'world' ? (map.grid.cell || 100) / 5 : map.kind === 'hex' ? (map.hex.size || 60) : Math.max(5, Math.round(map.radial.R / 20));
+    var o = toScreen(0, 0, v);
+    c.save();
+    if (map.kind === 'radial') { c.beginPath(); c.arc(o[0], o[1], map.radial.R * 1.12 * v.z, 0, Math.PI * 2); c.clip(); }
+    GDC.paperTexture.drawGrid(c, { z: v.z, ox: o[0], oy: o[1], x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h, W: W, H: H, unit: unit, color: S.grid });
+    c.restore();
+  }
+
   function drawGrid(c, map, S, v, W, H) {
     if (map.kind !== 'world' || !map.grid.on) return;
     var cell = map.grid.cell, b = mapBounds(map);
@@ -1058,6 +1072,7 @@
     var L = map.layers;
     var vis = function (id) { return !L[id] || L[id].visible; };
     drawBackground(c, map, S, v, W, H);
+    if (vis('decor')) drawSurfaceGrid(c, map, S, v, W, H);
     if (map.kind === 'radial' && vis('structure')) drawRadial(c, map, S, v, opts.selSector);
     if (vis('terrain')) {
       if (opts.terrain && opts.terrainXform) { var tx = opts.terrainXform; c.drawImage(opts.terrain, tx.dx, tx.dy, W * tx.s, H * tx.s); }

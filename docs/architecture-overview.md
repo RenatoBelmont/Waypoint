@@ -244,10 +244,17 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   pacote pré-carregadas ao serem escolhidas. Medido (CPU 4× mais lenta, sem GPU): arrastar 15 passos
   38,8 s → 0,9 s; pincel 40 passos 5,3 s → 2,8 s. Texturas: 512 px é o teto recomendado.
 
-- Fundo dos mapas: `js/paperTexture.js` (`GDC.paperTexture`) — grão de papel (foto do Renato, 512 px,
-  só o relevo em torno de 128, emendado). Cada estilo pinta o grão sobre a própria cor; o ladrilho
-  colorido é calculado 1× por cor e usado como padrão comum (nada de blend por quadro). Preso ao mapa
-  (Atlas: 1 px = 1 unidade; Plantas: 512 px = 16 células) + vinheta por cima.
+- Fundo dos mapas: `js/paperTexture.js` (`GDC.paperTexture`) — pergaminho em aquarela escolhido pelo
+  Renato (768×512, emendado pra repetir, média `#fde4b0`). Cada estilo pinta a VARIAÇÃO da imagem
+  (canal − média) sobre a própria cor: Pergaminho (Atlas) e Rascunho (Plantas) usam a cor média e
+  saem idênticos à imagem; os escuros recebem o mesmo padrão de manchas. Ladrilho calculado 1× por cor
+  (nada de blend por quadro). Preso ao mapa (Atlas: 1 px = 1 unidade; Plantas: 32 px = 1 célula).
+- Grade cartesiana (`GDC.paperTexture.drawGrid`): na superfície, por baixo do conteúdo, linhas finas a
+  cada unidade e fortes a cada 5, presas à origem do mundo; adapta ao zoom (fina < 10 px → unidade ×5;
+  ≥ 250 px → ÷5, até `minUnit`) e cobre só o retângulo do mapa visível. Unidade: Mundo = quadrante/5
+  (forte na divisa dos quadrantes), hexagonal = lado do hexágono, radial = R/20 (recortada no disco),
+  Plantas = 1 célula (`minUnit` 1, liga/desliga com G). No Atlas segue a camada "Grade e rosa dos
+  ventos" (esconder a camada tira a grade da tela e do PNG exportado).
 - Carimbos: giro na barra (e "Giro aleatório"), alças na seleção como no Designer de Cartas (● em cima
   gira, Shift = 15°; ■ no canto escala), `[`/`]` giram 15°, Ctrl+D duplica, setas movem (Shift = 10×).
   O Designer é DOM/CSS e os mapas são canvas: o que se reaproveita é o padrão de interação (ângulo
