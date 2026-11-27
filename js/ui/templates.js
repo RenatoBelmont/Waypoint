@@ -16,15 +16,10 @@
   function cardMarkup(t) {
     var isActive = activeTemplate === t.name;
     return (
-      '<button type="button" class="template-card card-surface' + (isActive ? ' btn-ghost-active' : '') + '" data-template="' + escapeHtml(t.name) + '">' +
-      '  <div class="template-glow" style="background-color:' + t.color + '"></div>' +
-      '  <div class="relative">' +
-      '    <span class="mb-3 inline-block rounded-md px-2 py-0.5 font-semibold" style="font-size:12px;background-color:' + t.color + '20;color:' + t.color + '">' + escapeHtml(t.category) + '</span>' +
-      '    <h3 class="font-display text-lg font-bold text-primary">' + escapeHtml(t.name) + '</h3>' +
-      (isActive
-        ? '    <span class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-500"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Ativo</span>'
-        : '') +
-      '  </div>' +
+      '<button type="button" class="template-card' + (isActive ? ' template-card-active' : '') + '" data-template="' + escapeHtml(t.name) + '">' +
+      '  <span class="template-cat"><span class="cat-swatch" style="background-color:' + t.color + '"></span>' + escapeHtml(t.category) + '</span>' +
+      '  <h3 class="template-name">' + escapeHtml(t.name) + '</h3>' +
+      (isActive ? '  <span class="template-active"><span class="status-dot"></span>Em uso</span>' : '') +
       '</button>'
     );
   }

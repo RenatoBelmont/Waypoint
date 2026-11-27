@@ -52,9 +52,10 @@
       '<span class="status-dot" aria-hidden="true"></span><span class="status-badge-text">' + st.text + '</span></button>';
   }
 
-  // Marca do Waypoint no espaço de 44px do Bancada: o 2×2 do logo, desenhado em um tom só.
-  var MARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/>' +
-    '<rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>';
+  // Marca do Waypoint no espaço de 44px do Bancada: o 2×2 do logo.
+  // Contornos nas cores do logo original (âmbar, esmeralda, rosa, azul) sobre o quadrado grafite.
+  var MARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2" stroke="#fbbf24"/><rect x="13" y="3" width="8" height="8" rx="2" stroke="#34d399"/>' +
+    '<rect x="3" y="13" width="8" height="8" rx="2" stroke="#f472b6"/><rect x="13" y="13" width="8" height="8" rx="2" stroke="#60a5fa"/></svg>';
 
   /** Rótulo das abas vira <span> (some no trilho só de ícones) e ganha title/aria-label. */
   function decorateTabs(nav) {

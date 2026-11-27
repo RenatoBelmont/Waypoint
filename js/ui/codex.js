@@ -872,8 +872,7 @@
     var typesHtml = codexState.types.map(function (t) {
       return (
         '<button type="button" class="codex-type-item' + (activeTypeId === t.id ? ' codex-type-item-active' : '') + '" data-select-type="' + t.id + '">' +
-        '  <span class="codex-type-dot" style="background-color:' + t.color + '"></span>' +
-        GDC.icon(t.icon, { size: 14 }) +
+        '  <span class="cat-swatch" style="background-color:' + t.color + '"></span>' +
         '  <span class="flex-1 truncate text-left">' + escapeHtml(t.name) + '</span>' +
         '  <span class="codex-type-count">' + (counts[t.id] || 0) + '</span>' +
         '</button>'
@@ -887,9 +886,9 @@
       '  </button>' +
       '  <div class="codex-type-list">' + typesHtml + '</div>' +
       (hasAssetTracker ? '' :
-        '  <button type="button" class="btn-ghost py-1.5 text-xs w-full justify-center" data-action="add-asset-tracker-type" title="Cria uma seção separada pra rastrear NPCs, instalações, ferramentas etc. que faltam produzir">' +
+        '  <button type="button" class="codex-side-action" data-action="add-asset-tracker-type" title="Cria uma seção separada pra rastrear NPCs, instalações, ferramentas etc. que faltam produzir">' +
         GDC.icon('box', { size: 13 }) + 'Rastreador de assets</button>') +
-      '  <button type="button" class="btn-ghost py-1.5 text-xs w-full justify-center" data-action="open-type-manager">' + GDC.icon('sliders', { size: 13 }) + 'Gerenciar tipos</button>' +
+      '  <button type="button" class="codex-side-action" data-action="open-type-manager">' + GDC.icon('sliders', { size: 13 }) + 'Gerenciar tipos</button>' +
       '</div>'
     );
   }
@@ -910,7 +909,8 @@
       '  <div class="codex-search-wrap">' + GDC.icon('search', { size: 14 }) +
       '    <input type="text" class="codex-search-input" id="codex-search" placeholder="Buscar em nomes e campos..." value="' + escapeHtml(searchQuery) + '" />' +
       '  </div>' +
-      '  <div class="flex items-center gap-2 flex-wrap">' +
+      '  <div class="codex-filter-slot" id="codex-filter-slot"></div>' +
+      '  <div class="codex-toolbar-actions">' +
       newEntryHtml +
       '    <button type="button" class="btn-ghost py-1.5 text-xs" data-action="export-codex-md" title="Exportar Codex como Markdown">' + GDC.icon('file-down', { size: 13 }) + '.md</button>' +
       '    <button type="button" class="btn-ghost py-1.5 text-xs' + (graphOpen ? ' btn-ghost-active' : '') + '" data-action="toggle-graph">' + GDC.icon('share-2', { size: 13 }) + 'Grafo</button>' +
@@ -1345,13 +1345,26 @@
     root.querySelector('#codex-toolbar').innerHTML = toolbarMarkup();
     root.querySelector('#codex-sidebar').innerHTML = sidebarMarkup();
     root.querySelector('#codex-main').innerHTML = mainAreaMarkup();
+    placeFilterBar();
     if (GDC.ui.codexGraph) GDC.ui.codexGraph.setData(codexState);
     resolveImageThumbs(root);
   }
 
   function renderMain() {
     root.querySelector('#codex-main').innerHTML = mainAreaMarkup();
+    placeFilterBar();
     resolveImageThumbs(root);
+  }
+
+  /** A barra de filtros/ordenação é gerada junto com a lista (depende do tipo aberto), mas mora na
+   *  linha da busca: assim os cards começam no topo, alinhados à lista de tipos. Os eventos são
+   *  delegados no root, então mover o nó não perde nada. */
+  function placeFilterBar() {
+    var slot = root.querySelector('#codex-filter-slot');
+    if (!slot) return;
+    slot.innerHTML = '';
+    var bar = root.querySelector('#codex-main .codex-filter-bar');
+    if (bar) slot.appendChild(bar);
   }
 
   function mount(container, opts) {
