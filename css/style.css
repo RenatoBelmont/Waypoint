@@ -2591,5 +2591,11 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
 @media (max-width: 639px) {
   .wp-main > #gdc-footer { bottom: 64px; }
   .app-footer .row { padding: 10px 16px; }
-  .app-footer .row > span + span { display: none; }
+  .app-footer-end > span:first-child { display: none; }
+  .app-footer .row { flex-wrap: nowrap; }
+  .app-footer .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* Versão do app no rodapé */
+.app-footer-end { display: inline-flex; align-items: center; gap: 12px; }
+.app-version { padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--r-full); font-size: 12px; color: var(--ink-3); white-space: nowrap; }

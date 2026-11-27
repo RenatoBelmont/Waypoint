@@ -270,6 +270,9 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
 
 - Renato alterna entre vários computadores (trabalho, pessoal, o do Bruno) levando o "Backup completo"
   (doc + imagens/fontes em base64). Import SUBSTITUI o projeto aberto (não faz merge).
+- `GDC.APP_VERSION` (data.js, exibida no rodapé e na tela de projetos): **suba a cada atualização
+  enviada** — correção (3.0.x) para ajuste/conserto, menor (3.x.0) para recurso novo, maior para
+  mudança grande. 3.0.0 = redesign no Bancada (as 1.x/2.x são o histórico antes do número existir).
 - `GDC.DATA_REVISION` (data.js): **suba o número sempre que entrar um campo novo no documento.**
   SCHEMA_VERSION só muda com migração; campos aditivos não mudavam nada, e uma cópia antiga do app
   descartava em silêncio o que não conhecia. Todo save em localStorage e todo export gravam

@@ -12,6 +12,11 @@
   // Cópias com revisão menor que a do arquivo/projeto se recusam a importar e abrem só pra leitura.
   var DATA_REVISION = 2; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno
 
+  // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
+  // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
+  // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
+  var APP_VERSION = '3.0.0';
+
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
   // design doc (GDC/GDD) é usado. Definido na criação do projeto, não muda depois.
@@ -1558,6 +1563,7 @@
 
   GDC.SCHEMA_VERSION = SCHEMA_VERSION;
   GDC.DATA_REVISION = DATA_REVISION;
+  GDC.APP_VERSION = APP_VERSION;
   GDC.PROJECT_TYPES = PROJECT_TYPES;
   GDC.DEFAULT_PROJECT_TYPE = DEFAULT_PROJECT_TYPE;
   GDC.normalizeProjectType = normalizeProjectType;

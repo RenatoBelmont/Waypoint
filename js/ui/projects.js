@@ -136,6 +136,7 @@
       '      <span class="mark mx-auto">' + GDC.ui.header.MARK_SVG + '</span>' +
       '      <h1 class="mt-3 page-title">Waypoint</h1>' +
       '      <p class="mt-1 text-secondary">Escolha um projeto para abrir, ou crie um novo.</p>' +
+      '      <p class="mt-2"><span class="app-version font-mono" title="Versão do app">v' + (GDC.APP_VERSION || '') + '</span></p>' +
       '    </div>' +
       '    <div class="projects-toolbar">' +
       (creating ? '' : '<button type="button" id="proj-new-toggle" class="btn-ghost py-2 text-xs">' + GDC.icon('plus', { size: 14 }) + 'Novo projeto</button>') +
