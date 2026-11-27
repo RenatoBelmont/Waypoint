@@ -1497,14 +1497,17 @@
     function computeAutoScale() {
       var stageW = previewStageEl ? previewStageEl.clientWidth : 320;
       var availW = Math.max(120, stageW - 40);
-      var availH = Math.max(160, global.innerHeight * 0.68);
+      // Altura real da área da carta (ela ocupa o que sobra da coluna): a carta inteira cabe sem
+      // rolagem. Escondida (aba oculta), cai na estimativa pela janela.
+      var stageH = previewStageEl ? previewStageEl.clientHeight : 0;
+      var availH = stageH > 0 ? Math.max(120, stageH - 40) : Math.max(160, global.innerHeight * 0.68);
       var effW = state.cardWidthMm + 2 * state.bleedMm;
       var effH = state.cardHeightMm + 2 * state.bleedMm;
       var byWidth = availW / effW;
       var byHeight = availH / effH;
       // Teto reduzido (era 14) — em tamanhos extremos a caixa de seleção/alça de redimensionar
       // desalinhava. 8px/mm já dá uma carta bem grande e legível sem chegar nesse território.
-      return clamp(Math.min(byWidth, byHeight), 2, 8);
+      return clamp(Math.min(byWidth, byHeight), 1, 8);
     }
     function refreshAutoScale() {
       PREVIEW_SCALE = computeAutoScale();
@@ -1515,10 +1518,11 @@
     // o momento em que o espaço real aparece (aba fica visível, painel redimensiona, janela muda) e
     // recalcula a escala aí, sem precisar de um gatilho específico pra cada caso.
     if (typeof ResizeObserver !== 'undefined' && previewStageEl) {
-      var lastObservedW = previewStageEl.clientWidth;
+      var lastObservedW = previewStageEl.clientWidth, lastObservedH = previewStageEl.clientHeight;
       var stageResizeObserver = new ResizeObserver(function () {
-        if (previewStageEl.clientWidth === lastObservedW) return;
+        if (previewStageEl.clientWidth === lastObservedW && previewStageEl.clientHeight === lastObservedH) return;
         lastObservedW = previewStageEl.clientWidth;
+        lastObservedH = previewStageEl.clientHeight;
         refreshAutoScale();
         // Não repinta o canvas enquanto um campo de texto está em edição ali — repintar reconstrói o
         // próprio nó contenteditable, e removê-lo do DOM em foco dispara um blur nativo do navegador,

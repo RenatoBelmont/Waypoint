@@ -1698,7 +1698,7 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
    (ver .card-designer-shell) — substitui o grid de 3 colunas fixas de antes. ---------- */
 
 .card-designer-shell {
-  display: flex; position: relative; height: calc(100vh - 11rem); min-height: 34rem;
+  display: flex; position: relative; height: calc(100vh - 10.5rem); min-height: 26rem;
   border-radius: .75rem; overflow: hidden; background-color: rgb(var(--bg-surface));
   border: 1px solid rgb(var(--border-default));
 }
@@ -1854,7 +1854,7 @@ body.card-designer-resizing-cols { cursor: col-resize; user-select: none; } /* r
 }
 .card-designer-icon-chip-more { background-color: rgb(var(--bg-surface-2)); font-weight: 700; }
 
-.card-designer-preview-stage { display: flex; justify-content: center; padding: 1rem; overflow: auto; }
+.card-designer-preview-stage { display: flex; justify-content: center; align-items: center; flex: 1 1 auto; min-height: 0; padding: 1rem; overflow: auto; }
 #cd-preview-card, #cd-back-preview-card { position: relative; border-radius: .375rem; border: 1px solid rgb(var(--border-default)); overflow: hidden; box-shadow: 0 4px 10px rgb(0 0 0 / .12); background-size: cover; background-position: center; background-repeat: no-repeat; transform-origin: top center; flex-shrink: 0; transition: transform .1s ease; }
 .card-designer-guide { position: absolute; pointer-events: none; box-sizing: border-box; }
 .card-designer-guide-trim { border: 1px dashed color-mix(in srgb, var(--bad) 70%, transparent); }
@@ -2578,4 +2578,18 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
   .tools-tabs > *, .maps-switch > * { flex-shrink: 0; }
   [data-tool-body] { overflow-x: auto; }
   .card-designer-canvas-topbar-actions { flex-wrap: wrap; }
+}
+
+/* Notas: a barra de busca + "Nova nota" é uma linha, não painel (sem sombra) */
+.notes-sidebar.notes-toolbar { box-shadow: none; }
+
+/* Rodapé fixo na base da janela em todas as abas: .wp-main ocupa a altura toda e o rodapé fica
+   preso embaixo (sticky), sem cobrir o fim do conteúdo. */
+.wp-main { display: flex; flex-direction: column; }
+.wp-main > #gdc-footer { margin-top: auto; position: sticky; bottom: 0; z-index: 20; }
+.app-footer { background-color: var(--bg); }
+@media (max-width: 639px) {
+  .wp-main > #gdc-footer { bottom: 64px; }
+  .app-footer .row { padding: 10px 16px; }
+  .app-footer .row > span + span { display: none; }
 }

@@ -69,6 +69,15 @@
     if (ok && GDC.cloud) GDC.cloud.noteLocalSave();
   }
   global.addEventListener('pagehide', flushAutosave);
+
+  // Clique direito: sem o menu do navegador em todo o app (pedido do Renato). Menus próprios das
+  // ferramentas seguem funcionando (o listener delas roda antes, no elemento). Exceção: campos de
+  // texto, onde o menu nativo traz colar e a correção ortográfica.
+  document.addEventListener('contextmenu', function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest('input, textarea, [contenteditable="true"], [contenteditable=""]')) return;
+    e.preventDefault();
+  });
   global.addEventListener('beforeunload', flushAutosave);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flushAutosave(); });
 
