@@ -761,6 +761,12 @@
       '</div>';
   }
 
+  // Título de cada aba no cabeçalho fixo (o h2 de abertura dos módulos fica escondido pelo CSS).
+  var PAGE_TITLES = {
+    gdc: 'GDC & GDD', kanban: 'Kanban', codex: 'Codex', arte: 'Direção de arte', notes: 'Notas', mural: 'Mural',
+    skilltree: 'Árvore de habilidades', maps: 'Mapas', ferramentas: 'Ferramentas', saude: 'Saúde do projeto',
+  };
+
   var activeMainTab = 'gdc';
   var templatesExpanded = false;
 
@@ -772,12 +778,7 @@
     document.querySelectorAll('[data-tab]').forEach(function (btn) {
       btn.classList.toggle('main-tab-btn-active', btn.getAttribute('data-tab') === tab);
     });
-    // Título do cabeçalho = título da aba (o h2 do bloco de abertura de cada módulo, que o CSS esconde
-    // pra não repetir); sem ele, o rótulo do trilho.
-    var panel = document.querySelector('[data-tab-panel="' + tab + '"]');
-    var heading = panel && panel.querySelector('.hero-badge ~ h2');
-    var tabBtn = document.querySelector('[data-tab="' + tab + '"]');
-    GDC.ui.header.setPage(tab, heading ? heading.textContent : (tabBtn ? tabBtn.getAttribute('data-label') : ''));
+    GDC.ui.header.setPage(tab, PAGE_TITLES[tab] || '');
     if (tab === 'saude' && GDC.ui.health) GDC.ui.health.update(state.doc);
     // Entradas do Codex podem ter mudado desde o último render (opções de "ligar ao Codex").
     if (tab === 'arte' && GDC.ui.artDirection) GDC.ui.artDirection.render();

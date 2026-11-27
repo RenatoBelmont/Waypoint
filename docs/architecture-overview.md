@@ -44,20 +44,31 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   transform/filter/backdrop-filter (`.wp-fs-ancestor`), que prenderiam o position:fixed dentro deles
   (bug real: Designer de Cartas dentro de `.card-surface`). z-index 70: acima do cabeçalho (50),
   abaixo dos modais (80) e dos popovers do Designer de Cartas (220).
-- Palco padrão das ferramentas de quadro/canvas (Mural, Habilidades, Mapas): `.wp-stage` (um card só)
-  + `.wp-stage-bar` (barra de ferramentas no topo, separada por linha) + área de trabalho sem borda
-  própria. Na barra, exportar + tela cheia ficam sempre no canto direito (`.wp-stage-spacer` antes).
-  Botões de ícone: `.wp-icon-btn` (mesma medida do `.mural-tbtn`), separador `.wp-bar-sep`, estado
-  ligado `.wp-btn-on` (âmbar). Ferramenta selecionada = fundo âmbar.
-- Cabeçalho de cada aba: bloco centralizado `mb-8 text-center` com `.hero-badge` + h2 + subtítulo — em
-  TODAS as abas (o GDC era a exceção). Barras de ações das abas: filtros/busca à esquerda, ações à
-  direita, numa linha. Largura máxima de conteúdo, cabeçalho e rodapé: 100rem.
-- Cabeçalho no padrão do 3D Workbench (outro sistema do Renato — ele quer que os sistemas dele
-  compartilhem layout): linha 1 = logo e nome grandes + projeto aberto como subtítulo, ações à direita
-  (Projetos, status de salvamento só com ícone de nuvem que expande no hover, tema); linha 2 = faixa
-  de abas num card, distribuídas por igual (flex:1), ícone sobre rótulo, aba ativa preenchida com a
-  borda âmbar embaixo. O header é sticky com `top` negativo = altura da linha 1 (header.js,
-  stickToTabs), então ao rolar só a faixa de abas fica presa no topo.
+- **Design system Bancada** (padrão visual dos sistemas do Renato; fonte: o artifact "Bancada" no design
+  system dele, substituiu o layout do 3D Workbench em nov/2026). Tokens no topo de `css/style.css`
+  (`--bg --srf --srf-2 --line --ctl --ink --ink-2 --ink-3 --acc --on-acc --acc-soft --mat --mat-line
+  --mat-major --ok --bad --warn` + `-soft`, raios `--r-sm/md/lg`, `--shadow`/`--shadow-lift`), em `:root`
+  e `.dark` (o tema continua na classe `.dark`; `applyTheme` também grava `data-theme`). As variáveis
+  antigas (`--bg-app`, `--text-primary`... em trinca RGB) apontam para os mesmos valores — CSS novo usa
+  os tokens do Bancada. Regras: **um acento só** (carmim, para ação principal, item ativo, seleção e
+  foco; ícones decorativos ficam neutros), cor de categoria do usuário só como quadradinho de 10px
+  (`.cat-swatch`), caixa alta só no grupo do trilho (`.nav-h`), sem vidro/blur, sem barra colorida na
+  lateral de caixas, sem selo/etiqueta acima de título. Fontes do Google Fonts: Schibsted Grotesk
+  (`--font-ui`) e IBM Plex Mono (`--font-num`, só números e medidas — `.font-mono`), com pilha de reserva.
+- Layout (`header.js` + `buildShell` em app.js): grade `.wp-app` = trilho lateral `.rail` (marca 44px com
+  o 2×2 do Waypoint em tom único, abas `.main-tab-btn.nav-item` com `aria-current="page"`, Projetos e
+  tema no rodapé) + cabeçalho fixo `.topbar` (trilha "Projetos / nome", título da aba vindo de
+  `PAGE_TITLES` em app.js, status de salvamento em pílula `.status-badge`, que abre o painel do Drive)
+  + `.wp-main`. Abaixo de 1100px o trilho fica só com ícones; abaixo de 640px vira barra inferior com 4
+  abas + "Mais" (folha `.rail-sheet` com as demais, Projetos e tema) — limite de 5 itens da barra.
+- Abertura de cada aba: os módulos ainda geram `mb-8 text-center` com `.hero-badge` + h2 + `<p>`; o CSS
+  esconde selo e h2 (o título está no cabeçalho) e deixa a frase alinhada à esquerda.
+- Palco das ferramentas de quadro/canvas (Mural, Habilidades, Mapas): `.wp-stage` (painel) +
+  `.wp-stage-bar` (barra de ferramentas) + área de trabalho. Mural e Habilidades usam o **tapete de
+  corte** (`--mat`, grade fina 10px e grossa 50px); no Mural a grade acompanha pan/zoom
+  (`applySurfaceTransform`, 4 camadas de background). Exportar + tela cheia sempre à direita
+  (`.wp-stage-spacer`). Ferramenta ligada: fundo `--acc-soft` + ícone `--acc` (`.wp-btn-on`, `-active`).
+- Barras de ações das abas: filtros/busca à esquerda, ações à direita. Largura máxima do conteúdo: 100rem.
 - Reuso de CSS: primitivos genéricos (`.input-field`, `.btn-primary`, `.btn-ghost`, `.card-surface`,
   `.wp-stage*`, `.wp-icon-btn`, `.mural-tbtn`, `.kanban-color-swatch(es)`, `.xp-bar-wrap`, `.xp-stat`)
   são reaproveitados entre módulos; áreas de trabalho específicas (board-wrap de cada ferramenta)
@@ -279,7 +290,7 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   projetos) + `js/cloudConfig.js` (`GDC.GOOGLE_CLIENT_ID`; vazio = recurso desligado). Configuração
   no Google: `docs/google-drive.md`.
 - Login pelo Google Identity Services, só o token (1 h, sem refresh: não há servidor), guardado no
-  sessionStorage pra sobreviver ao reload da troca de projeto. Vencido = selo âmbar "reconectar";
+  sessionStorage pra sobreviver ao reload da troca de projeto. Vencido = selo de aviso "Reconecte o Drive";
   `requestAccessToken` precisa ser chamado DENTRO de um clique (popup), por isso o script do Google
   é pré-carregado (`GDC.cloud.preload`). Não funciona via file:// (o Google exige origem http/https).
 - Escopo `drive.file`: pasta "Waypoint" (appProperties wpKind=root) em Meu Drive; um arquivo por
@@ -293,7 +304,7 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   `dirty` e agenda envio em 4 s). Depois de baixar do Drive, `reloadAfterPull` cancela o autosave e
   zera `state.loaded` antes do reload — senão o flush do pagehide regravaria o doc velho da memória.
 - O selo de salvamento do cabeçalho virou botão (abre o painel) e combina local + nuvem
-  (`header.setCloudStatus`); 'warn' (âmbar) fica sempre expandido, como 'error'.
+  (`header.setCloudStatus(status, syncedAt)`); avisos usam `--warn`, conflito usa `--bad`.
 - Teste: Google falso via `page.route` (script do GIS + Drive em memória) simulando dois
   computadores (contextos separados): envio, mídia, download na tela de projetos, baixa automática,
   conflito nas duas escolhas, token vencido.

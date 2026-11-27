@@ -710,7 +710,7 @@
     return (
       '<div class="kanban-column' + (dragOverColumn === col.id ? ' drag-over' : '') + '" data-column="' + col.id + '">' +
       '  <div class="kanban-column-header">' +
-      '    <h3 class="font-display text-xs font-semibold uppercase tracking-wide text-secondary">' + escapeHtml(col.label) + '</h3>' +
+      '    <h3 class="kanban-col-title">' + escapeHtml(col.label) + '</h3>' +
       '    <span class="text-xs text-muted">' + cards.length + '</span>' +
       '  </div>' +
       '  <div class="kanban-cards">' + cardsHtml + '</div>' +

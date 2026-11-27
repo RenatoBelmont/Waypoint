@@ -57,7 +57,7 @@ funciona nas origens autorizadas no passo 3.
 - **Conflito**: se o projeto mudou aqui e no Drive desde o último envio, o app pergunta qual versão
   fica. Enquanto você não decide, nada é sobrescrito.
 - **Sessão de 1 hora**: sem servidor, o Google só dá acesso por cerca de 1 hora. Quando vence, o
-  selo fica âmbar ("clique para reconectar"). O trabalho continua salvo no computador e vai para o
+  selo de salvamento mostra "Reconecte o Drive". O trabalho continua salvo no computador e vai para o
   Drive depois de reconectar.
 - **Não funciona via `file://`**: o login do Google exige um site. Use o endereço do Vercel
   (ou `localhost`).

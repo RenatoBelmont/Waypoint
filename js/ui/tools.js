@@ -67,7 +67,7 @@
     tabsEl.innerHTML = defs.map(function (tool) {
       var on = tool.key === activeKey;
       return '<button type="button" class="tools-tab' + (on ? ' tools-tab-active' : '') + '" data-tool-tab="' + tool.key + '" role="tab" aria-selected="' + on + '" title="' + escapeHtml(tool.description) + '">' +
-        '<span class="tools-tab-icon" style="color:' + tool.color + '">' + GDC.icon(tool.icon, { size: 15 }) + '</span>' + escapeHtml(tool.label) + '</button>';
+        '<span class="tools-tab-icon">' + GDC.icon(tool.icon, { size: 15 }) + '</span>' + escapeHtml(tool.label) + '</button>';
     }).join('');
   }
 
@@ -83,7 +83,7 @@
       '<div class="tool-column tool-column-wide">' +
       '  <div class="card-surface tool-panel">' +
       '    <div class="tool-panel-header">' +
-      '      <span class="tool-icon-wrap" style="background-color:' + tool.color + '20;color:' + tool.color + '">' + GDC.icon(tool.icon, { size: 16, className: 'tool-icon' }) + '</span>' +
+      '      <span class="tool-icon-wrap">' + GDC.icon(tool.icon, { size: 16, className: 'tool-icon' }) + '</span>' +
       '      <div class="min-w-0 flex-1">' +
       '        <h3 class="font-display text-sm font-bold text-primary">' + escapeHtml(tool.label) + '</h3>' +
       '        <p class="mt-0.5 text-xs text-muted">' + escapeHtml(tool.description) + '</p>' +
@@ -95,8 +95,6 @@
       '    <p><strong>Como funciona:</strong> ' + escapeHtml(tool.note) + '</p>' +
       '  </div>' +
       '</div>';
-    var svgEl = wrap.querySelector('.tool-icon-wrap svg');
-    if (svgEl) svgEl.style.color = tool.color;
 
     var bodyEl = wrap.querySelector('[data-tool-body="' + tool.key + '"]');
     bodyEl.setAttribute('data-value', toolsState[tool.key] || '');

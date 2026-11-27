@@ -145,8 +145,10 @@
     // conteúdo) mesmo estando, na prática, num elemento de tamanho fixo por trás de tudo.
     if (viewportEl) {
       viewportEl.style.backgroundPosition = view.tx + 'px ' + view.ty + 'px';
-      var tile = 22 * view.scale;
-      viewportEl.style.backgroundSize = tile + 'px ' + tile + 'px';
+      // Tapete de corte do Bancada: grade grossa a cada 50px e fina a cada 10px (mesma ordem das
+      // camadas do background-image no CSS).
+      var major = 50 * view.scale, fine = 10 * view.scale;
+      viewportEl.style.backgroundSize = major + 'px ' + major + 'px, ' + major + 'px ' + major + 'px, ' + fine + 'px ' + fine + 'px, ' + fine + 'px ' + fine + 'px';
     }
   }
 
