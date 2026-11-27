@@ -2616,3 +2616,11 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
   .app-footer .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 #cd-preview-card [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* Atlas: tipos de caminho lado a lado, com prévia do traço */
+.at-pathkinds { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.at-pathkind { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 6px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--srf); font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.at-pathkind svg { display: block; flex-shrink: 0; }
+.at-pathkind:hover { background: var(--srf-2); color: var(--ink); }
+.at-pathkind-on, .at-pathkind-on:hover { border-color: var(--acc); background: var(--acc-soft); color: var(--ink); }
+.at-pathkinds-row .at-pathkinds { flex-wrap: wrap; }

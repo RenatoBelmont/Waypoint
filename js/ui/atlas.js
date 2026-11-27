@@ -107,7 +107,43 @@
     place: { label: 'Local', font: "Georgia,'Times New Roman',serif", px: 32, weight: '700', upper: false, spacing: 0.04 },
     small: { label: 'Detalhe', font: "system-ui,'Segoe UI',sans-serif", px: 20, weight: '500', upper: false, spacing: 0 },
   };
-  var PATH_KINDS = { road: 'Estrada', trail: 'Trilha', river: 'Rio / canal', border: 'Fronteira' };
+  // Caminhos no estilo do Map Scribe: rio (azul com contorno), estrada (tracejado marrom), rota
+  // (pontilhado vermelho) e fronteira (traço-ponto). `trail` guarda a rota (id antigo, mesmos dados).
+  var PATH_KINDS = { river: 'Rio', road: 'Estrada', trail: 'Rota', border: 'Fronteira' };
+  /** Desenha o traço de um caminho já com o caminho (path) montado no contexto. `u` = px por unidade
+   *  base (cresce com o zoom, com piso pra continuar visível de longe). */
+  function strokePathKind(c, kind, u) {
+    c.setLineDash([]); c.lineCap = 'round'; c.lineJoin = 'round';
+    if (kind === 'river') {
+      c.strokeStyle = '#2b3a40'; c.lineWidth = 15 * u; c.stroke();
+      c.strokeStyle = '#5b8ea6'; c.lineWidth = 10 * u; c.stroke();
+      c.strokeStyle = 'rgba(160,200,214,.55)'; c.lineWidth = 3 * u; c.stroke();
+    } else if (kind === 'trail') {
+      c.strokeStyle = '#9b3a2e'; c.lineWidth = 5 * u; c.setLineDash([0.1, 15 * u]); c.stroke();
+    } else if (kind === 'border') {
+      c.strokeStyle = '#8f4652'; c.lineWidth = 7 * u; c.setLineDash([24 * u, 13 * u, 0.1, 13 * u]); c.stroke();
+    } else {
+      c.strokeStyle = '#6b4a2b'; c.lineWidth = 6 * u; c.setLineDash([22 * u, 15 * u]); c.stroke();
+    }
+    c.setLineDash([]);
+  }
+  /** Prévia (SVG) do traço de cada tipo, pros botões lado a lado. */
+  function pathKindSvg(kind) {
+    var d = 'M3 12 C 12 4, 20 18, 29 9 S 42 6, 45 12';
+    var st = {
+      river: '<path d="' + d + '" stroke="#2b3a40" stroke-width="7" fill="none" stroke-linecap="round"/><path d="' + d + '" stroke="#5b8ea6" stroke-width="4.4" fill="none" stroke-linecap="round"/>',
+      road: '<path d="' + d + '" stroke="#6b4a2b" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="7 5"/>',
+      trail: '<path d="' + d + '" stroke="#9b3a2e" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="0.1 5.5"/>',
+      border: '<path d="' + d + '" stroke="#8f4652" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-dasharray="8 5 0.1 5"/>',
+    }[kind];
+    return '<svg viewBox="0 0 48 20" width="48" height="20" aria-hidden="true">' + st + '</svg>';
+  }
+  /** Botões dos tipos de caminho lado a lado. attr = atributo de dado do botão; cur = tipo marcado. */
+  function pathKindButtons(attr, cur) {
+    return '<span class="at-pathkinds" role="group" aria-label="Tipo de caminho">' + Object.keys(PATH_KINDS).map(function (k) {
+      return '<button type="button" class="at-pathkind' + (k === cur ? ' at-pathkind-on' : '') + '" ' + attr + '="' + k + '" aria-pressed="' + (k === cur) + '" title="' + PATH_KINDS[k] + '">' + pathKindSvg(k) + '<span>' + PATH_KINDS[k] + '</span></button>';
+    }).join('') + '</span>';
+  }
 
   var TOOLS = {
     select: { label: 'Selecionar e mover', icon: 'mouse-pointer-2', key: 'v', hint: 'Clique pra selecionar (carimbo, rótulo, região, caminho, rosa, setor) · arraste pra mover · Delete remove' },
@@ -117,7 +153,7 @@
     stamp: { label: 'Carimbo', icon: 'stamp', key: 's', hint: 'Clique pra carimbar · com "Espalhar", arraste pra semear vários' },
     text: { label: 'Rótulo', icon: 'type', key: 't', hint: 'Clique e digite · Enter confirma · ajuste estilo e curva no painel' },
     region: { label: 'Região', icon: 'pentagon', key: 'r', hint: 'Clique ponto a ponto · duplo clique ou Enter fecha · Esc cancela' },
-    path: { label: 'Caminho', icon: 'route', key: 'p', hint: 'Clique ponto a ponto · duplo clique ou Enter termina · Esc cancela' },
+    path: { label: 'Caminho', icon: 'route', key: 'p', hint: 'Mouse: clique ponto a ponto · duplo clique ou Enter termina · Esc cancela · iPad: desenhe com a Pencil' },
   };
   TOOLS.decal = { label: 'Pincel de carimbo', icon: 'spray-can', key: 'd', hint: 'Arraste pra carimbar a imagem ao longo do traço · cristas e margens seguem a direção em que você desenha' };
   TOOLS.tile = { label: 'Pintar peça', icon: 'paintbrush', key: 'b', hint: 'Clique ou arraste pra pintar hexágonos com a peça escolhida · ajuste o raio na barra' };
@@ -1192,20 +1228,22 @@
     map.paths.forEach(function (pa) {
       var pts = [];
       for (var i = 0; i < pa.pts.length; i += 2) { var p = toScreen(pa.pts[i], pa.pts[i + 1], v); pts.push(p[0], p[1]); }
-      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-      var z = v.z;
-      if (pa.kind === 'river') {
-        c.strokeStyle = '#2f6f99'; c.lineWidth = Math.max(2, 26 * z); drawPathPts(c, pts, true); c.stroke();
-        c.strokeStyle = '#7fb7d8'; c.lineWidth = Math.max(1, 14 * z); c.stroke();
-      } else if (pa.kind === 'trail') {
-        c.strokeStyle = S.ink; c.lineWidth = Math.max(1, 5 * z); c.setLineDash([18 * Math.max(.4, z), 12 * Math.max(.4, z)]); drawPathPts(c, pts, true); c.stroke();
-      } else if (pa.kind === 'border') {
-        c.strokeStyle = '#b91c1c'; c.lineWidth = Math.max(1.5, 6 * z); c.setLineDash([26 * Math.max(.4, z), 10 * Math.max(.4, z), 4 * Math.max(.4, z), 10 * Math.max(.4, z)]); drawPathPts(c, pts, false); c.stroke();
-      } else {
-        c.strokeStyle = S.ink; c.lineWidth = Math.max(2, 14 * z); drawPathPts(c, pts, true); c.stroke();
-        c.strokeStyle = S.fill; c.lineWidth = Math.max(1, 8 * z); c.stroke();
+      c.save();
+      var z = v.z, u = Math.max(0.35, 2 * z);
+      drawPathPts(c, pts, true);
+      strokePathKind(c, pa.kind, u);
+      if (selId === pa.id) {
+        // alças de edição: pontos (arrastar move; duplo clique apaga) e meios dos trechos (arrastar cria)
+        c.strokeStyle = '#c42a3c'; c.lineWidth = 1.5; c.setLineDash([4, 4]); drawPathPts(c, pts, true); c.stroke(); c.setLineDash([]);
+        for (var hi = 0; hi + 3 < pts.length; hi += 2) {
+          c.beginPath(); c.arc((pts[hi] + pts[hi + 2]) / 2, (pts[hi + 1] + pts[hi + 3]) / 2, 3.5, 0, Math.PI * 2);
+          c.fillStyle = 'rgba(255,255,255,.85)'; c.fill(); c.strokeStyle = '#c42a3c'; c.lineWidth = 1.2; c.stroke();
+        }
+        for (hi = 0; hi < pts.length; hi += 2) {
+          c.beginPath(); c.arc(pts[hi], pts[hi + 1], 5.5, 0, Math.PI * 2);
+          c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#c42a3c'; c.lineWidth = 2; c.stroke();
+        }
       }
-      if (selId === pa.id) { c.setLineDash([]); c.strokeStyle = '#3b82f6'; c.lineWidth = 2; drawPathPts(c, pts, pa.kind !== 'border'); c.stroke(); }
       c.restore();
       if (pa.name && pts.length >= 4) {
         var m = Math.floor(pts.length / 4) * 2, fs = 22 * z;
@@ -1493,6 +1531,12 @@
   function drawDraft(map) {
     if (!draft) return;
     var S = STYLES[map.style] || STYLES.wasteland;
+    if (draft.type === 'path' && draft.free) {
+      var fp = [];
+      for (var fi = 0; fi < draft.pts.length; fi += 2) { var fq = toScreen(draft.pts[fi], draft.pts[fi + 1], view); fp.push(fq[0], fq[1]); }
+      ctx.save(); drawPathPts(ctx, fp, true); strokePathKind(ctx, ui.pathKind, Math.max(0.35, 2 * view.z)); ctx.restore();
+      return;
+    }
     if (draft.type === 'region' || draft.type === 'path') {
       var pts = draft.pts.concat(draft.hover ? [draft.hover.x, draft.hover.y] : []);
       ctx.save(); ctx.strokeStyle = draft.type === 'region' ? ui.regionColor : S.ink; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -1561,6 +1605,24 @@
   function redo() { var map = activeMap(); if (!map) return; var h = hist(map); if (!h.r.length) return; h.u.push(JSON.stringify(map)); restore(map, h.r.pop()); selected = null; changed(); }
 
   function layerOk(map, layer) { var l = map.layers[layer]; return !l || (l.visible && !l.locked); }
+
+  /** Alça do caminho selecionado sob o ponteiro: { idx } de um ponto ou { idx, mid } do meio do trecho idx→idx+1. */
+  function pathHandleAt(map, p) {
+    if (!selected || selected.type !== 'path' || !layerOk(map, 'paths')) return null;
+    var pa = findItem(map, selected); if (!pa) return null;
+    var best = null, bd = 9;
+    for (var i = 0; i < pa.pts.length; i += 2) {
+      var sp = toScreen(pa.pts[i], pa.pts[i + 1], view), d = Math.hypot(p.mx - sp[0], p.my - sp[1]);
+      if (d < bd) { bd = d; best = { idx: i / 2 }; }
+    }
+    if (best) return best;
+    bd = 7;
+    for (i = 0; i + 3 < pa.pts.length; i += 2) {
+      var m = toScreen((pa.pts[i] + pa.pts[i + 2]) / 2, (pa.pts[i + 1] + pa.pts[i + 3]) / 2, view), dm = Math.hypot(p.mx - m[0], p.my - m[1]);
+      if (dm < bd) { bd = dm; best = { idx: i / 2, mid: true }; }
+    }
+    return best;
+  }
 
   // ---------- Hit test ----------
   function hitTest(map, x, y) {
@@ -1670,6 +1732,12 @@
       return;
     }
     if (tool === 'text') { startText(p.x, p.y, null); return; }
+    if (tool === 'path' && e.pointerType && e.pointerType !== 'mouse') {
+      // iPad: a Pencil (ou o dedo, antes de o app ver uma Pencil) desenha o caminho num traço só
+      draft = { type: 'path', free: true, pts: [Math.round(p.x), Math.round(p.y)] };
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      requestDraw(); return;
+    }
     if (tool === 'region' || tool === 'path') {
       if (!draft || draft.type !== tool) draft = { type: tool, pts: [] };
       var last = draft.pts.length ? [draft.pts[draft.pts.length - 2], draft.pts[draft.pts.length - 1]] : null;
@@ -1684,6 +1752,13 @@
         if (Math.hypot(p.mx - hd.rot[0], p.my - hd.rot[1]) < 10) { drag = { type: 'rotate', sel: selected, c: hd.c, before: JSON.stringify(map), moved: false }; return; }
         if (Math.hypot(p.mx - hd.scl[0], p.my - hd.scl[1]) < 10) { drag = { type: 'scale', sel: selected, c: hd.c, d0: Math.max(4, Math.hypot(p.mx - hd.c[0], p.my - hd.c[1])), s0: sit.s, before: JSON.stringify(map), moved: false }; return; }
       }
+    }
+    var ph = pathHandleAt(map, p);
+    if (ph) {
+      var before2 = JSON.stringify(map), pa2 = findItem(map, selected);
+      if (ph.mid) { pa2.pts.splice(ph.idx * 2 + 2, 0, Math.round(p.x), Math.round(p.y)); ph = { idx: ph.idx + 1 }; requestDraw(); }
+      drag = { type: 'ptmove', sel: selected, idx: ph.idx, before: before2, moved: false };
+      return;
     }
     var hit = hitTest(map, p.x, p.y);
     selected = hit;
@@ -1778,6 +1853,11 @@
       return;
     }
     if ((ui.tool === 'brush' || ui.tool === 'eraser' || ui.tool === 'decal') && !spaceDown && map.kind !== 'hex') { draft = draft && draft.type !== 'cursor' ? draft : { type: 'cursor', x: p.x, y: p.y, r: ui.brush }; if (draft.type === 'cursor') { draft.x = p.x; draft.y = p.y; draft.r = ui.brush; } requestDraw(); }
+    if (draft && draft.type === 'path' && draft.free) {
+      var fl = draft.pts.length;
+      if (Math.hypot(p.x - draft.pts[fl - 2], p.y - draft.pts[fl - 1]) > 3 / view.z) { draft.pts.push(Math.round(p.x), Math.round(p.y)); requestDraw(); }
+      return;
+    }
     if (draft && (draft.type === 'region' || draft.type === 'path')) { draft.hover = p; requestDraw(); }
     if (drag && (drag.type === 'rotate' || drag.type === 'scale')) {
       var ri = findItem(map, drag.sel); if (!ri) return;
@@ -1791,6 +1871,10 @@
         ri.s = clamp(Math.round(drag.s0 * Math.hypot(p.mx - drag.c[0], p.my - drag.c[1]) / drag.d0 * 100) / 100, 0.1, 50);
       }
       requestDraw(); return;
+    }
+    if (drag && drag.type === 'ptmove') {
+      var pp = findItem(map, drag.sel); if (!pp) return;
+      pp.pts[drag.idx * 2] = p.x; pp.pts[drag.idx * 2 + 1] = p.y; drag.moved = true; requestDraw(); return;
     }
     if (drag && drag.type === 'move') {
       var dx = p.x - drag.sx, dy = p.y - drag.sy; if (!dx && !dy) return;
@@ -1808,8 +1892,19 @@
 
   function onPointerUp() {
     var map = activeMap();
+    if (draft && draft.type === 'path' && draft.free) {
+      // simplifica o traço (≈2 px de tela de tolerância): fica leve e editável pelas alças
+      draft.pts = simplifyPts(draft.pts, 2 / view.z);
+      if (draft.pts.length < 4) { draft = null; requestDraw(); return; }
+      finishDraft(); return;
+    }
     if (drag && (drag.type === 'rotate' || drag.type === 'scale') && drag.moved && map) {
       var hr = hist(map); hr.u.push(drag.before); hr.r = []; changed();
+    }
+    if (drag && drag.type === 'ptmove' && map) {
+      var pq = findItem(map, drag.sel);
+      if (pq) pq.pts = pq.pts.map(function (v) { return Math.round(v); });
+      if (drag.moved || pq && pq.pts.length !== JSON.parse(drag.before).paths.filter(function (x) { return x.id === pq.id; })[0].pts.length) { var hp = hist(map); hp.u.push(drag.before); hp.r = []; changed(); }
     }
     if (drag && drag.type === 'move' && drag.moved && map) {
       var it = findItem(map, drag.sel);
@@ -1826,6 +1921,24 @@
       map._sv = (map._sv || 0) + 1; draft = null; terrainKey = ''; changed({ noPanel: true });
     }
     drag = null;
+  }
+
+  /** Ramer–Douglas–Peucker sobre [x0,y0,x1,y1,...]. */
+  function simplifyPts(pts, tol) {
+    var n = pts.length / 2; if (n <= 2) return pts.slice();
+    var keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1;
+    var stack = [[0, n - 1]];
+    while (stack.length) {
+      var seg = stack.pop(), a = seg[0], b = seg[1], best = -1, bd = tol;
+      for (var i = a + 1; i < b; i++) {
+        var d = distToSeg(pts[i * 2], pts[i * 2 + 1], pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1]);
+        if (d > bd) { bd = d; best = i; }
+      }
+      if (best >= 0) { keep[best] = 1; stack.push([a, best], [best, b]); }
+    }
+    var out = [];
+    for (i = 0; i < n; i++) if (keep[i]) out.push(pts[i * 2], pts[i * 2 + 1]);
+    return out;
   }
 
   function finishDraft() {
@@ -2093,7 +2206,7 @@
       html += '<label class="at-opt">Cor <input type="color" class="gdd-layout-color" data-at-opt="regionColor" value="' + ui.regionColor + '" /></label>' +
         (draft && draft.type === 'region' ? '<button type="button" class="btn-ghost py-1 text-xs" data-at="finish">Fechar região</button>' : '');
     } else if (t === 'path') {
-      html += '<label class="at-opt">Tipo <select class="input-field py-1 text-xs" data-at-opt="pathKind">' + Object.keys(PATH_KINDS).map(function (k) { return '<option value="' + k + '"' + (k === ui.pathKind ? ' selected' : '') + '>' + PATH_KINDS[k] + '</option>'; }).join('') + '</select></label>';
+      html += pathKindButtons('data-at-pathkind', ui.pathKind);
     } else {
       html += '<span class="text-xs text-muted">' + escapeHtml(toolHint(t)) + '</span>';
     }
@@ -2159,7 +2272,8 @@
     }
     if (selected.type === 'path' && it) {
       rows = row('Nome', '<input type="text" class="input-field py-1 text-xs" data-asel="name" value="' + escapeHtml(it.name) + '" />') +
-        row('Tipo', '<select class="input-field py-1 text-xs" data-asel="kind">' + Object.keys(PATH_KINDS).map(function (k) { return '<option value="' + k + '"' + (k === it.kind ? ' selected' : '') + '>' + PATH_KINDS[k] + '</option>'; }).join('') + '</select>') + del;
+        '<div class="at-pathkinds-row">' + pathKindButtons('data-at-setkind', it.kind) + '</div>' +
+        '<p class="text-xs text-muted">Arraste os pontos pra mudar o traçado; arraste uma bolinha do meio pra criar um ponto; duplo clique num ponto apaga.</p>' + del;
       return '<p class="at-sel-title">Caminho</p>' + rows;
     }
     if (selected.type === 'compass') {
@@ -2417,7 +2531,16 @@
     canvas.addEventListener('pointerleave', function () { if (draft && draft.type === 'cursor') { draft = null; requestDraw(); } });
     canvas.addEventListener('dblclick', function (e) {
       if (draft && (draft.type === 'region' || draft.type === 'path')) { e.preventDefault(); finishDraft(); return; }
-      if (ui.tool === 'select') { var map = activeMap(); var p = worldOf(e); var h = map && hitTest(map, p.x, p.y); if (h && h.type === 'label') startText(findItem(map, h).x, findItem(map, h).y, findItem(map, h)); }
+      if (ui.tool === 'select') {
+        var map = activeMap(); var p = worldOf(e);
+        var ph = map && pathHandleAt(map, p);
+        if (ph && !ph.mid) {
+          var pid = selected.id;
+          mutate(function (m) { var pa = findItem(m, { type: 'path', id: pid }); if (pa && pa.pts.length > 4) pa.pts.splice(ph.idx * 2, 2); });
+          return;
+        }
+        var h = map && hitTest(map, p.x, p.y); if (h && h.type === 'label') startText(findItem(map, h).x, findItem(map, h).y, findItem(map, h));
+      }
     });
     canvas.addEventListener('wheel', function (e) { e.preventDefault(); var p = worldOf(e); zoomAt(p.mx, p.my, view.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); }, { passive: false });
     textInput.addEventListener('blur', function () { if (textEdit) commitText(); });
@@ -2427,11 +2550,13 @@
     stageEl.addEventListener('wpfullscreenchange', function () { renderTopbar(); setTimeout(resizeCanvas, 0); });
 
     root.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-at], [data-at-tool], [data-at-terrain], [data-at-decal], [data-at-stamp], [data-at-open], [data-at-dup], [data-at-del], [data-at-layer-vis], [data-at-layer-lock], [data-at-tile], [data-at-tile-del]');
+      var t = e.target.closest('[data-at-pathkind], [data-at-setkind], [data-at], [data-at-tool], [data-at-terrain], [data-at-decal], [data-at-stamp], [data-at-open], [data-at-dup], [data-at-del], [data-at-layer-vis], [data-at-layer-lock], [data-at-tile], [data-at-tile-del]');
       if (!t || !root.contains(t)) return;
       var map = activeMap();
       if (t.hasAttribute('data-at-tool')) { setTool(t.getAttribute('data-at-tool')); return; }
       if (t.hasAttribute('data-at-terrain')) { ui.terrain = t.getAttribute('data-at-terrain'); preloadPack(ui.terrain); renderOptbar(); return; }
+      if (t.hasAttribute('data-at-pathkind')) { ui.pathKind = t.getAttribute('data-at-pathkind'); renderOptbar(); return; }
+      if (t.hasAttribute('data-at-setkind') && selected && selected.type === 'path') { var sk = t.getAttribute('data-at-setkind'), spid = selected.id; mutate(function (m) { var pa = findItem(m, { type: 'path', id: spid }); if (pa) pa.kind = sk; }); refreshPanel(); return; }
       if (t.hasAttribute('data-at-decal')) { ui.decal = t.getAttribute('data-at-decal'); preloadPack(ui.decal); renderOptbar(); return; }
       if (t.hasAttribute('data-at-stamp')) { ui.stamp = t.getAttribute('data-at-stamp'); renderOptbar(); return; }
       if (t.hasAttribute('data-at-open')) { atlas.activeId = t.getAttribute('data-at-open'); selected = null; draft = null; terrainKey = ''; if (onChange) onChange(); renderRail(); renderOptbar(); refreshPanel(); fitView(); return; }

@@ -265,6 +265,13 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   outros → tinta. Tingimento = pergaminho tingido com alfa 0,14/0,2/0,26 e borda larga (`paintTintStroke`).
   Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 4. Export PNG: a imagem da
   costa é ampliada (fica um pouco macia em 8K).
+- Caminhos do Atlas no estilo do Map Scribe (`strokePathKind`): Rio (azul com contorno escuro), Estrada
+  (tracejado marrom), Rota (pontilhado vermelho; id antigo `trail`) e Fronteira (traço-ponto). Tipos em
+  botões lado a lado com prévia em SVG (`pathKindButtons`), na barra da ferramenta e no painel. Edição:
+  com o caminho selecionado (seta), alças nos pontos (arrastar move; duplo clique apaga, mínimo 2) e
+  bolinhas no meio dos trechos (arrastar cria ponto) — `pathHandleAt`, drag `ptmove`, desfazer normal.
+  iPad: com Pencil/dedo a ferramenta Caminho desenha à mão num traço só (`draft.free`), simplificado ao
+  soltar (Ramer–Douglas–Peucker, ~2 px de tela) e editável pelas mesmas alças; mouse segue ponto a ponto.
 - Grade cartesiana (`GDC.paperTexture.drawGrid`): na superfície, por baixo do conteúdo, linhas finas a
   cada unidade e fortes a cada 5, presas à origem do mundo; adapta ao zoom (fina < 10 px → unidade ×5;
   ≥ 250 px → ÷5, até `minUnit`) e cobre só o retângulo do mapa visível. Unidade: Mundo = quadrante/5
