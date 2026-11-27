@@ -17,7 +17,13 @@
   // vista ou os traços mudam; durante a pintura, o segmento novo é desenhado direto no cache.
   // ---------------------------------------------------------------------------------------------
 
+  // Terra, Mar e Campo: o pergaminho dos mapas (js/paperTexture.js) tingido, no estilo do Map Scribe.
+  // Terra forma a massa de terra (a costa se desenha sozinha em volta — ver "Carta" abaixo); Mar
+  // devolve o mar (lagos, baías); Campo é um tingimento de aquarela bem fraco, pra ir acumulando.
   var TERRAINS = [
+    { id: 'land', label: 'Terra', base: '#efcf96', paper: true },
+    { id: 'sea', label: 'Mar', base: '#c9dde0', paper: true },
+    { id: 'meadow', label: 'Campo (aquarela)', base: '#bfd08c', paper: true, soft: true },
     { id: 'sand', label: 'Areia', base: '#d8bf8a', fleck: '#b89a62', kind: 'dots' },
     { id: 'rock', label: 'Rocha', base: '#8c8479', fleck: '#5f574d', kind: 'cracks' },
     { id: 'scorched', label: 'Terra queimada', base: '#5e4838', fleck: '#2f241b', kind: 'specks' },
@@ -68,13 +74,20 @@
     if (TERRAIN_BY_ID[tid]) return TERRAIN_BY_ID[tid];
     var p = PACK_TEX[tid];
     if (p) return { id: p.id, label: p.name, base: p.avg || '#888888', pack: true };
-    return TERRAINS[0];
+    return TERRAIN_BY_ID.sand;
   }
   function isTerrainId(tid) { return !!(TERRAIN_BY_ID[tid] || PACK_TEX[tid]); }
   function terrainThumb(tid) {
     if (PACK_TEX[tid]) return PACK_TEX[tid].src;
-    var t = TERRAIN_BY_ID[tid] || TERRAINS[0];
+    var t = TERRAIN_BY_ID[tid] || TERRAIN_BY_ID.sand;
     if (thumbCache[t.id]) return thumbCache[t.id];
+    if (t.paper) {
+      var pt = GDC.paperTexture && GDC.paperTexture.tile(t.base, 1, function () { delete thumbCache[t.id]; if (typeof renderOptbar === 'function') renderOptbar(); });
+      if (!pt) return '';
+      var th = document.createElement('canvas'); th.width = 96; th.height = 96;
+      th.getContext('2d').drawImage(pt, 0, 0, 192, 192, 0, 0, 96, 96);
+      return (thumbCache[t.id] = th.toDataURL());
+    }
     if (!tiles[t.id]) tiles[t.id] = makeTile(t);
     return (thumbCache[t.id] = tiles[t.id].toDataURL()); // toDataURL é caro — a barra se redesenha a cada troca
   }
@@ -82,6 +95,7 @@
 
   var STYLES = {
     wasteland: { label: 'Árido', paper: '#cdb98f', paper2: '#a8926a', ink: '#3a2c1f', fill: '#efe2c2', grid: 'rgba(58,44,31,.22)' },
+    chart: { label: 'Carta: mar e terra', paper: '#c9dde0', paper2: '#a9c0c4', ink: '#3b2a1c', fill: '#fbefd2', grid: 'rgba(48,78,92,.2)' },
     parchment: { label: 'Pergaminho', paper: '#fde4b0', paper2: '#e3c58e', ink: '#4a3a26', fill: '#fbf5e4', grid: 'rgba(74,58,38,.2)' },
     blueprint: { label: 'Blueprint', grain: 0.6, paper: '#1d3b5c', paper2: '#16304c', ink: '#dbeafe', fill: '#2a5079', grid: 'rgba(219,234,254,.18)' },
     dark: { label: 'Escuro', paper: '#1b1d23', paper2: '#121418', ink: '#e5e7eb', fill: '#2a2d35', grid: 'rgba(229,231,235,.14)' },
@@ -197,7 +211,7 @@
   var root, atlas, onChange, projectType;
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
-  var ui = { tool: 'brush', terrain: 'sand', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
+  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
   var draft = null; // { type: 'stroke'|'region'|'path', pts: [] , item }
   var drag = null, spaceDown = false, history = {}, textEdit = null;
@@ -285,7 +299,14 @@
         per[key] = c.createPattern(img, 'repeat');
         return per[key];
       }
-      var t = TERRAIN_BY_ID[tid] || TERRAINS[0];
+      var t = TERRAIN_BY_ID[tid] || TERRAIN_BY_ID.sand;
+      if (t.paper) {
+        // pergaminho tingido: não guarda no cache enquanto a imagem carrega (volta a cor média)
+        var pt = GDC.paperTexture && GDC.paperTexture.tile(t.base, 1, function () { if (patternCache) patternCache = new WeakMap(); terrainKey = ''; requestDraw(); });
+        if (!pt) return null;
+        per[key] = c.createPattern(pt, 'repeat');
+        return per[key];
+      }
       if (!tiles[key]) tiles[key] = makeTile(t, variant);
       per[key] = c.createPattern(tiles[key], 'repeat');
     }
@@ -441,13 +462,22 @@
     } else {
       var t = terrainInfo(st.t);
       var pat = patternFor(c, t.id);
-      // textura presa ao mundo: 1 ladrilho (256px) = 320 unidades
-      if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([320 / 256, 0, 0, 320 / 256, 0, 0]));
+      // textura presa ao mundo: 1 ladrilho (256px) = 320 unidades; pergaminho: 1 px = 1 unidade
+      var ps = t.paper ? 1 : 320 / 256;
+      if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([ps, 0, 0, ps, 0, 0]));
       c.strokeStyle = pat || t.base;
     }
     drawPathPts(c, st.p, true);
     if (st.p.length === 2) { c.lineTo(st.p[0] + 0.01, st.p[1]); }
     if (erase) c.stroke();
+    else if (terrainInfo(st.t).soft) {
+      // Campo: aquarela muito fraca e de borda bem larga — cada pincelada só "suja" um pouco o papel
+      c.globalAlpha = 0.05; c.lineWidth = st.s * 1.5; c.stroke();
+      c.globalAlpha = 0.07; c.lineWidth = st.s * 1.2; c.stroke();
+      c.globalAlpha = 0.09; c.lineWidth = st.s * 0.85; c.stroke();
+      c.restore();
+      return;
+    }
     else {
       // Borda macia: 3 passadas concêntricas (larga e fraca → estreita e cheia). Antes era shadowBlur,
       // um desfoque gaussiano recalculado a cada movimento do mouse — o maior custo do pincel em
@@ -458,7 +488,7 @@
     }
     // 2ª passada anti-repetição: o mesmo traço com OUTRO ladrilho, girado 37° e em escala
     // não-múltipla (0,77×). Os dois períodos não se alinham, então o padrão deixa de "quadricular".
-    if (!erase && typeof DOMMatrix !== 'undefined') {
+    if (!erase && !terrainInfo(st.t).paper && typeof DOMMatrix !== 'undefined') {
       var patB = patternFor(c, st.t, 'b');
       if (patB && patB.setTransform) {
         var k2 = 320 / 256 * 0.77, ca = Math.cos(0.6458), sa = Math.sin(0.6458);
@@ -665,8 +695,202 @@
     var k = target.width / W;
     c.setTransform(v.z * k, 0, 0, v.z * k, -v.x * v.z * k, -v.y * v.z * k);
     if (map.kind === 'hex') renderHexTiles(c, map, v, W, H, v.z * k);
+    else if (hasCoast(map)) {
+      // Carta: a terra sai da máscara (com a costa), o resto dos traços por cima, e a tinta da costa e
+      // as linhas d'água por último. Mar e borracha recortam os outros terrenos também.
+      var coast = renderCoast(target, map, v, k);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = true;
+      c.drawImage(coast.land, 0, 0, target.width, target.height);
+      // Campo (aquarela) só tinge a terra, como no Map Scribe: pinta numa camada à parte e recorta
+      // pela terra antes de juntar
+      var meadows = map.strokes.filter(function (st) { return st.t === 'meadow'; });
+      if (meadows.length) {
+        var mt = document.createElement('canvas'); mt.width = target.width; mt.height = target.height;
+        var mx = mt.getContext('2d');
+        mx.setTransform(v.z * k, 0, 0, v.z * k, -v.x * v.z * k, -v.y * v.z * k);
+        meadows.forEach(function (st) { paintAny(mx, st, v.z * k); });
+        mx.setTransform(1, 0, 0, 1, 0, 0); mx.globalCompositeOperation = 'destination-in';
+        mx.drawImage(coast.land, 0, 0, target.width, target.height);
+        c.drawImage(mt, 0, 0);
+      }
+      c.setTransform(v.z * k, 0, 0, v.z * k, -v.x * v.z * k, -v.y * v.z * k);
+      c.save(); clipPaper(c, map);
+      map.strokes.forEach(function (st) {
+        if (st.t === 'land' || st.t === 'meadow') return;
+        paintAny(c, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, v.z * k);
+      });
+      c.restore();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(coast.ink, 0, 0, target.width, target.height);
+    }
     else { c.save(); clipPaper(c, map); map.strokes.forEach(function (st) { paintAny(c, st, v.z * k); }); c.restore(); }
     c.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // ---------- Carta: costa desenhada a partir da terra (método do Map Scribe) ----------
+  // Máscara de terra (traços "Terra" menos "Mar"/borracha, na ordem) → limiar com ruído (contorno
+  // irregular, desenhado à mão) → distância euclidiana exata até a costa (Felzenszwalb) com um leve
+  // desfoque (linha sem degraus) → tinta da costa, sombra na beira da terra, mar mais fundo longe da
+  // costa e 4 linhas d'água interrompidas. Tudo em unidades do MUNDO, proporcional ao tamanho do mapa
+  // (f = lado maior / 1600, a escala de um mapa do Map Scribe), então a costa é a mesma em qualquer
+  // zoom e no PNG exportado. Calculado no máximo em ~4 Mpx e ampliado (o export pode ter 120 Mpx).
+  var COAST = { land: [239, 207, 150], shore: [0.80, 0.68, 0.50], deep: [118, 150, 160], line: [62, 84, 92], ink: [59, 42, 28] };
+  function hasCoast(map) { return map.kind !== 'hex' && map.strokes.some(function (st) { return st.t === 'land'; }); }
+
+  var NOISE = null, NN = 512;
+  function coastNoise() {
+    if (NOISE) return NOISE;
+    NOISE = new Float32Array(NN * NN);
+    var seed = 1234, amp = 1, tot = 0;
+    for (var oct = 0, cells = 8; oct < 6; oct++, cells *= 2, amp *= 0.55) {
+      var g = new Float32Array(cells * cells), step = NN / cells;
+      for (var q = 0; q < g.length; q++) { seed = (seed * 16807) % 2147483647; g[q] = seed / 2147483647 * 2 - 1; }
+      for (var y = 0; y < NN; y++) {
+        var fy = y / step, y0 = Math.floor(fy), ty = fy - y0; ty = ty * ty * (3 - 2 * ty);
+        var r0 = (y0 % cells) * cells, r1 = ((y0 + 1) % cells) * cells;
+        for (var x = 0; x < NN; x++) {
+          var fx = x / step, x0 = Math.floor(fx), tx = fx - x0; tx = tx * tx * (3 - 2 * tx);
+          var c0 = x0 % cells, c1 = (x0 + 1) % cells;
+          var a = g[r0 + c0] * (1 - tx) + g[r0 + c1] * tx, b = g[r1 + c0] * (1 - tx) + g[r1 + c1] * tx;
+          NOISE[y * NN + x] += (a * (1 - ty) + b * ty) * amp;
+        }
+      }
+      tot += amp;
+    }
+    for (var i = 0; i < NOISE.length; i++) NOISE[i] /= tot * 0.62;
+    return NOISE;
+  }
+  /** Ruído contínuo (bilinear, repete a cada 512) em coordenadas de "pixel do Map Scribe". */
+  function noiseAt(x, y) {
+    var N = NOISE, x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0;
+    var xa = x0 & (NN - 1), xb = (x0 + 1) & (NN - 1), ya = (y0 & (NN - 1)) * NN, yb = ((y0 + 1) & (NN - 1)) * NN;
+    var a = N[ya + xa] + (N[ya + xb] - N[ya + xa]) * tx, b = N[yb + xa] + (N[yb + xb] - N[yb + xa]) * tx;
+    return a + (b - a) * ty;
+  }
+
+  // distância euclidiana exata numa linha (Felzenszwalb & Huttenlocher); a = 0 nas sementes
+  var edtV = null, edtZ = null, edtF = null;
+  function edt1(a, start, stride, n) {
+    var k = 0; edtV[0] = 0; edtZ[0] = -1e20; edtZ[1] = 1e20;
+    for (var q = 0; q < n; q++) edtF[q] = a[start + q * stride];
+    for (q = 1; q < n; q++) {
+      var s;
+      do { var r = edtV[k]; s = (edtF[q] + q * q - edtF[r] - r * r) / (2 * q - 2 * r); } while (s <= edtZ[k] && --k >= 0);
+      k++; edtV[k] = q; edtZ[k] = s; edtZ[k + 1] = 1e20;
+    }
+    k = 0;
+    for (q = 0; q < n; q++) { while (edtZ[k + 1] < q) k++; var rr = edtV[k]; a[start + q * stride] = (q - rr) * (q - rr) + edtF[rr]; }
+  }
+  function edt2(a, w, h) {
+    var m = Math.max(w, h) + 2;
+    if (!edtV || edtV.length < m) { edtV = new Int32Array(m); edtZ = new Float64Array(m + 1); edtF = new Float64Array(m); }
+    for (var x = 0; x < w; x++) edt1(a, x, w, h);
+    for (var y = 0; y < h; y++) edt1(a, y * w, 1, w);
+  }
+
+  /** Calcula a costa na vista `v` e devolve { land, ink }: dois canvas do tamanho reduzido que o
+   *  chamador estica sobre o alvo. `k` = pixels do alvo por pixel de tela. */
+  function renderCoast(target, map, v, k) {
+    var t0 = performance.now();
+    coastNoise();
+    var b = mapBounds(map), f = Math.max(b.w, b.h) / 1600;
+    // tela: até ~0,7 Mpx (a ampliação bilinear mantém a linha lisa e o iPad com dpr 2 não engasga);
+    // export (alvo bem maior que uma tela): até 4 Mpx
+    var big = target.width * target.height > 8e6;
+    var cr = Math.min(1, Math.sqrt((big ? 4e6 : 0.7e6) / (target.width * target.height)));
+    var zz = v.z * k * cr, upw = 1 / zz;                       // px da costa por unidade / unidades por px
+    var DMAX = 64 * f, pad = Math.min(400, Math.ceil(DMAX * zz) + 2);
+    var w = Math.max(1, Math.round(target.width * cr)), h = Math.max(1, Math.round(target.height * cr));
+    var W2 = w + pad * 2, H2 = h + pad * 2;
+    // 1) máscara de terra (com margem, pra costa fora da tela ainda desenhar as linhas d'água)
+    var mk = document.createElement('canvas'); mk.width = W2; mk.height = H2;
+    var mc = mk.getContext('2d');
+    mc.setTransform(zz, 0, 0, zz, -v.x * zz + pad, -v.y * zz + pad);
+    mc.save(); clipPaper(mc, map);
+    mc.lineCap = 'round'; mc.lineJoin = 'round';
+    map.strokes.forEach(function (st) {
+      var isLand = st.t === 'land', cut = st.t === 'sea' || st.t === 'erase';
+      if (!isLand && !cut) return;
+      mc.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
+      if (st.fill) {
+        var m2 = decodeMask(st.fill);
+        mc.imageSmoothingEnabled = false; mc.drawImage(m2, st.fill.x, st.fill.y, st.fill.w * st.fill.r, st.fill.h * st.fill.r);
+        return;
+      }
+      mc.strokeStyle = '#fff';
+      drawPathPts(mc, st.p, true); if (st.p.length === 2) mc.lineTo(st.p[0] + 0.01, st.p[1]);
+      // borda macia (como o disco macio do Map Scribe): o ruído decide o contorno nessa faixa
+      if (cut) { mc.globalAlpha = 1; mc.lineWidth = st.s; mc.stroke(); }
+      else { mc.globalAlpha = 0.35; mc.lineWidth = st.s * 1.18; mc.stroke(); mc.globalAlpha = 0.6; mc.lineWidth = st.s * 1.04; mc.stroke(); mc.globalAlpha = 1; mc.lineWidth = st.s * 0.88; mc.stroke(); }
+    });
+    mc.restore();
+    var md = mc.getImageData(0, 0, W2, H2).data, n = W2 * H2;
+    // 2) limiar com ruído → distância com sinal (terra > 0), em unidades do mundo
+    var inn = new Float32Array(n), out = new Float32Array(n), cls = new Uint8Array(n), BIG = 1e12;
+    var ox = v.x - pad * upw, oy = v.y - pad * upw;
+    for (var y = 0, i = 0; y < H2; y++) {
+      var wy = (oy + (y + 0.5) * upw) / f;
+      for (var x = 0; x < W2; x++, i++) {
+        var a = md[i * 4 + 3];
+        var land = a > 0 && a + noiseAt((ox + (x + 0.5) * upw) / f, wy) * 62 > 127;
+        cls[i] = land ? 1 : 0; inn[i] = land ? BIG : 0; out[i] = land ? 0 : BIG;
+      }
+    }
+    edt2(inn, W2, H2); edt2(out, W2, H2);
+    var sd = new Float32Array(n);
+    for (i = 0; i < n; i++) sd[i] = (cls[i] ? Math.sqrt(inn[i]) - 0.5 : -(Math.sqrt(out[i]) - 0.5)) * upw;
+    // 3) pinta: terra (pergaminho mais marrom + sombra na beira) e tinta/linhas/mar fundo
+    var landC = document.createElement('canvas'); landC.width = w; landC.height = h;
+    var lc = landC.getContext('2d');
+    var lp = GDC.paperTexture && GDC.paperTexture.pattern(lc, '#efcf96', 1, zz, -v.x * zz, -v.y * zz, function () { terrainKey = ''; requestDraw(); });
+    lc.fillStyle = lp || '#efcf96'; lc.fillRect(0, 0, w, h);
+    var limg = lc.getImageData(0, 0, w, h), L = limg.data;
+    var inkC = document.createElement('canvas'); inkC.width = w; inkC.height = h;
+    var ic = inkC.getContext('2d'), iimg = ic.createImageData(w, h), I = iimg.data;
+    // linhas d'água (as "topografias" em volta da costa): mais visíveis e espaçadas que no Map Scribe
+    var LINES = [[9 * f, 0.7], [21 * f, 0.5], [36 * f, 0.33], [54 * f, 0.18]];
+    var lineHalf = Math.max(1.5 * f, 0.9 * upw), shoreW = 16 * f;
+    var landFar = shoreW + 3 * upw, seaFar = DMAX + lineHalf + 3 * upw;
+    var deepFar = [COAST.deep[0], COAST.deep[1], COAST.deep[2], 0.16 * 255];
+    var r = 0, gg = 0, bb = 0, al = 0;
+    function mix(col, aa) { if (aa <= 0) return; var na = al + aa * (1 - al); r = (r * al * (1 - aa) + col[0] * aa) / na; gg = (gg * al * (1 - aa) + col[1] * aa) / na; bb = (bb * al * (1 - aa) + col[2] * aa) / na; al = na; }
+    for (y = 0; y < h; y++) {
+      var Y = y + pad, wyM = (v.y + (y + 0.5) * upw) / f;
+      for (x = 0; x < w; x++) {
+        var X = x + pad, j = Y * W2 + X, o0 = (y * w + x) * 4, raw = sd[j];
+        // atalhos: miolo da terra e mar longe da costa não precisam do cálculo completo
+        if (raw > landFar) { L[o0 + 3] = 255; continue; }
+        if (raw < -seaFar) { L[o0 + 3] = 0; I[o0] = deepFar[0]; I[o0 + 1] = deepFar[1]; I[o0 + 2] = deepFar[2]; I[o0 + 3] = deepFar[3]; continue; }
+        // desfoque 3×3 da distância (tira os degraus de pixel da linha)
+        var s = 0;
+        for (var dy = -1; dy <= 1; dy++) { var row = j + dy * W2; s += sd[row - 1] + sd[row] + sd[row + 1]; }
+        var d = s / 9, o = (y * w + x) * 4, wxM = (v.x + (x + 0.5) * upw) / f;
+        // terra: alfa pela distância (borda anti-serrilhada) + sombra marrom perto da costa
+        var la = Math.max(0, Math.min(1, d / upw + 0.5));
+        if (la > 0 && d < shoreW) {
+          var q2 = 1 - Math.max(0, d) / shoreW, sa = q2 * q2 * 0.5;
+          L[o] += (L[o] * COAST.shore[0] - L[o]) * sa; L[o + 1] += (L[o + 1] * COAST.shore[1] - L[o + 1]) * sa; L[o + 2] += (L[o + 2] * COAST.shore[2] - L[o + 2]) * sa;
+        }
+        L[o + 3] = la * 255;
+        // mar: escurece com a distância + linhas d'água interrompidas; tinta da costa dos dois lados
+        r = 0; gg = 0; bb = 0; al = 0;
+        if (d < 0) {
+          var cdist = Math.min(1, -d / DMAX), fd = 1 - (1 - cdist) * (1 - cdist);
+          mix(COAST.deep, fd * 0.16);
+          for (var li = 0; li < 4; li++) {
+            var e = Math.abs(-d - LINES[li][0]); if (e > lineHalf) continue;
+            var broken = noiseAt(wxM * 2 + 77, wyM * 2 + 13);
+            mix(COAST.line, (1 - e / lineHalf) * LINES[li][1] * Math.min(1, Math.max(0, broken * 3 + 1.1)));
+          }
+        }
+        var ed = Math.abs(d), wob = ed < 2.2 * f + upw ? Math.max((1.25 + noiseAt(wxM + 900, wyM + 120) * 0.75) * f, 1.1 * upw) : 0;
+        if (ed < wob) mix(COAST.ink, Math.min(1, (wob - ed) / upw)); // 1 px de suavização em qualquer zoom
+        I[o] = r; I[o + 1] = gg; I[o + 2] = bb; I[o + 3] = al * 255;
+      }
+    }
+    lc.putImageData(limg, 0, 0); ic.putImageData(iimg, 0, 0);
+    if (GDC.ui.atlas) GDC.ui.atlas.lastCoastMs = Math.round(performance.now() - t0); // medição (testes)
+    return { land: landC, ink: inkC };
   }
 
   /** Pinta as peças dos hexágonos VISÍVEIS (ctx já em coordenadas de mundo). `zz` = px por unidade. */
@@ -1072,13 +1296,13 @@
     var L = map.layers;
     var vis = function (id) { return !L[id] || L[id].visible; };
     drawBackground(c, map, S, v, W, H);
-    if (vis('decor')) drawSurfaceGrid(c, map, S, v, W, H);
     if (map.kind === 'radial' && vis('structure')) drawRadial(c, map, S, v, opts.selSector);
     if (vis('terrain')) {
       if (opts.terrain && opts.terrainXform) { var tx = opts.terrainXform; c.drawImage(opts.terrain, tx.dx, tx.dy, W * tx.s, H * tx.s); }
       else if (opts.terrain) c.drawImage(opts.terrain, 0, 0, W, H);
       else { var off = document.createElement('canvas'); off.width = c.canvas.width; off.height = c.canvas.height; renderTerrainLayer(off, map, v, W, H); c.drawImage(off, 0, 0, W, H); }
     }
+    if (vis('decor')) drawSurfaceGrid(c, map, S, v, W, H);
     var sel = opts.selected || {};
     if (vis('regions')) drawRegions(c, map, S, v, sel.type === 'region' ? sel.id : null);
     if (vis('paths')) drawPaths(c, map, S, v, sel.type === 'path' ? sel.id : null);
@@ -1968,7 +2192,7 @@
     return GDC.normalizeAtlasMap(m);
   }
   function newWorld(name) {
-    return GDC.normalizeAtlasMap({ id: mid('atlas'), kind: 'world', name: name || 'Mapa de mundo', width: 3000, height: 2000, style: 'wasteland' });
+    return GDC.normalizeAtlasMap({ id: mid('atlas'), kind: 'world', name: name || 'Mapa de mundo', width: 3000, height: 2000, style: 'chart' });
   }
   function newRadial(name) {
     return GDC.normalizeAtlasMap({ id: mid('atlas'), kind: 'radial', name: name || 'Planta radial', style: 'parchment',

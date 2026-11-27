@@ -249,6 +249,18 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   (canal − média) sobre a própria cor: Pergaminho (Atlas) e Rascunho (Plantas) usam a cor média e
   saem idênticos à imagem; os escuros recebem o mesmo padrão de manchas. Ladrilho calculado 1× por cor
   (nada de blend por quadro). Preso ao mapa (Atlas: 1 px = 1 unidade; Plantas: 32 px = 1 célula).
+- **Carta: mar e terra** (estilo `chart`, padrão de mapa de mundo novo; referência: Map Scribe, de
+  Antahonist, cujo `map.js` foi estudado). Terrenos `land` (Terra), `sea` (Mar) e `meadow` (Campo) são o
+  pergaminho tingido (`paper: true` em TERRAINS; padrão 1 px = 1 unidade, sem a 2ª passada anti-repetição).
+  Com algum traço `land`, `renderTerrainLayer` usa `renderCoast`: máscara (land − sea/borracha, na ordem,
+  borda macia) → limiar com ruído (contorno à mão) → distância euclidiana exata (Felzenszwalb, `edt2`)
+  com desfoque 3×3 → terra (pergaminho `#efcf96` + sombra marrom na beira), mar mais fundo longe da
+  costa, 4 linhas d'água interrompidas e tinta da costa. Distâncias em unidades do mundo × f (lado maior
+  / 1600), então a costa é igual em qualquer zoom e no export. Raster limitado (~0,7 Mpx na tela, 4 Mpx
+  no export) e ampliado; atalhos pro miolo da terra e mar longe (~60–80 ms numa vista de 840×620).
+  Ordem: terra → Campo (recortado pela terra, aquarela de alfa 0,05–0,09 e borda larga) → outros
+  traços (Mar recorta como borracha) → tinta/linhas. Durante o traço a costa ainda não aparece; ela se
+  desenha ao soltar. A grade da superfície agora é desenhada por cima do terreno. `DATA_REVISION` 4.
 - Grade cartesiana (`GDC.paperTexture.drawGrid`): na superfície, por baixo do conteúdo, linhas finas a
   cada unidade e fortes a cada 5, presas à origem do mundo; adapta ao zoom (fina < 10 px → unidade ×5;
   ≥ 250 px → ÷5, até `minUnit`) e cobre só o retângulo do mapa visível. Unidade: Mundo = quadrante/5
