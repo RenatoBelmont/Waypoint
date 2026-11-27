@@ -30,7 +30,7 @@
     { id: 'scorched', label: 'Terra queimada', base: '#5e4838', fleck: '#2f241b', kind: 'specks', paper: true },
     { id: 'grass', label: 'Vegetação', base: '#6b8f4e', fleck: '#4c6b36', kind: 'tufts', paper: true },
     { id: 'mutant', label: 'Vegetação mutante', base: '#6d7b3a', fleck: '#8b4fa8', kind: 'blobs', paper: true },
-    { id: 'water', label: 'Água', base: '#4b86ad', fleck: '#8fc0de', kind: 'waves', paper: true },
+    { id: 'water', label: 'Água', base: '#4b86ad', fleck: '#8fc0de', kind: 'waves', paper: true, hidden: true }, // fora da barra (o Mar faz o papel); mantido pros mapas antigos
     { id: 'acid', label: 'Ácido / radiação', base: '#79c443', fleck: '#d4ff7a', kind: 'bubbles', paper: true },
     { id: 'ruins', label: 'Ruínas / asfalto', base: '#8e8a84', fleck: '#5c5955', kind: 'bricks', paper: true },
     { id: 'metal', label: 'Piso metálico', base: '#8f9aa5', fleck: '#6b7682', kind: 'plates', paper: true },
@@ -108,7 +108,7 @@
     small: { label: 'Detalhe', font: "system-ui,'Segoe UI',sans-serif", px: 20, weight: '500', upper: false, spacing: 0 },
   };
   // Caminhos no estilo do Map Scribe: rio (azul com contorno), estrada (tracejado marrom), rota
-  // (pontilhado vermelho) e fronteira (traço-ponto). `trail` guarda a rota (id antigo, mesmos dados).
+  // (tracinhos vermelhos) e fronteira (traço-ponto). `trail` guarda a rota (id antigo, mesmos dados).
   var PATH_KINDS = { river: 'Rio', road: 'Estrada', trail: 'Rota', border: 'Fronteira' };
   /** Desenha o traço de um caminho já com o caminho (path) montado no contexto. `u` = px por unidade
    *  base (cresce com o zoom, com piso pra continuar visível de longe). */
@@ -119,7 +119,7 @@
       c.strokeStyle = '#5b8ea6'; c.lineWidth = 10 * u; c.stroke();
       c.strokeStyle = 'rgba(160,200,214,.55)'; c.lineWidth = 3 * u; c.stroke();
     } else if (kind === 'trail') {
-      c.strokeStyle = '#9b3a2e'; c.lineWidth = 5 * u; c.setLineDash([0.1, 15 * u]); c.stroke();
+      c.strokeStyle = '#9b3a2e'; c.lineWidth = 4.5 * u; c.setLineDash([7 * u, 11 * u]); c.stroke();
     } else if (kind === 'border') {
       c.strokeStyle = '#8f4652'; c.lineWidth = 7 * u; c.setLineDash([24 * u, 13 * u, 0.1, 13 * u]); c.stroke();
     } else {
@@ -133,7 +133,7 @@
     var st = {
       river: '<path d="' + d + '" stroke="#2b3a40" stroke-width="7" fill="none" stroke-linecap="round"/><path d="' + d + '" stroke="#5b8ea6" stroke-width="4.4" fill="none" stroke-linecap="round"/>',
       road: '<path d="' + d + '" stroke="#6b4a2b" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="7 5"/>',
-      trail: '<path d="' + d + '" stroke="#9b3a2e" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="0.1 5.5"/>',
+      trail: '<path d="' + d + '" stroke="#9b3a2e" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="2.6 4"/>',
       border: '<path d="' + d + '" stroke="#8f4652" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-dasharray="8 5 0.1 5"/>',
     }[kind];
     return '<svg viewBox="0 0 48 20" width="48" height="20" aria-hidden="true">' + st + '</svg>';
@@ -248,7 +248,7 @@
   var root, atlas, onChange, projectType;
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
-  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
+  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
   var draft = null; // { type: 'stroke'|'region'|'path', pts: [] , item }
   var drag = null, spaceDown = false, history = {}, textEdit = null;
@@ -508,8 +508,8 @@
     if (st.p.length === 2) { c.lineTo(st.p[0] + 0.01, st.p[1]); }
     if (erase) c.stroke();
     else if (terrainInfo(st.t).soft) {
-      // Campo: aquarela de borda larga (mesma força dos tingimentos da Carta)
-      c.restore(); paintTintStroke(c, st, st.p);
+      // Campo: aquarela de borda larga (mesmo pincel dos tingimentos da Carta)
+      c.restore(); renderTintStroke(c, st);
       return;
     }
     else {
@@ -637,6 +637,7 @@
   }
   var opTmp = null;
   function paintAny(c, st, z) {
+    if (!st.fill && st.t !== 'erase' && terrainInfo(st.t).soft) { renderTintStroke(c, st); return; }
     var o = st.o;
     if (!(o > 0 && o < 1)) { paintRaw(c, st, z); return; }
     if (!opTmp) opTmp = document.createElement('canvas');
@@ -995,7 +996,9 @@
     oc.save(); clipPaper(oc, map);
     map.strokes.forEach(function (st) {
       if (st.t === 'land') return;
-      if (isTint(st.t)) { paintTintStroke(tc, st, st.p); return; }
+      if (isTint(st.t)) { renderTintStroke(tc, st); return; }
+      // Mar/borracha apagam também os tingimentos de baixo: terra repintada depois volta limpa
+      if (cutsLand(st)) paintAny(tc, Object.assign({}, st, { t: 'erase' }), z);
       paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z);
     });
     oc.restore();
@@ -1003,15 +1006,24 @@
   }
   /** Junta tudo no alvo: terra, tingimentos recortados pela terra, outros traços, tinta da costa. */
   var tintTmp = null;
-  function composeChart(target, map, v, k) {
+  /** part: 'below' = terra + tingimentos; 'above' = outros traços + tinta da costa; omitido = tudo. */
+  function composeChart(target, map, v, k, part) {
     var cs = ensureCoast(map), c = target.getContext('2d'), z = v.z * k;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, target.width, target.height);
     c.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in c) c.imageSmoothingQuality = 'high';
+    var hasMid = chartMid && chartMid.tint.width === target.width && chartMid.tint.height === target.height;
+    if (part === 'above') {
+      if (hasMid) c.drawImage(chartMid.other, 0, 0);
+      c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
+      c.drawImage(cs.inkC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      return;
+    }
     c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
     c.drawImage(cs.landC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (chartMid && chartMid.tint.width === target.width && chartMid.tint.height === target.height) {
+    if (hasMid) {
       if (!tintTmp) tintTmp = document.createElement('canvas');
       if (tintTmp.width !== target.width || tintTmp.height !== target.height) { tintTmp.width = target.width; tintTmp.height = target.height; }
       var tt = tintTmp.getContext('2d');
@@ -1021,23 +1033,145 @@
       tt.setTransform(z, 0, 0, z, -v.x * z, -v.y * z); tt.drawImage(cs.landC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
       tt.setTransform(1, 0, 0, 1, 0, 0); tt.globalCompositeOperation = 'source-over';
       c.drawImage(tintTmp, 0, 0);
+      if (part === 'below') return;
       c.drawImage(chartMid.other, 0, 0);
     }
+    if (part === 'below') return;
     c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
     c.drawImage(cs.inkC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
     c.setTransform(1, 0, 0, 1, 0, 0);
   }
-  /** Tingimento de aquarela (pergaminho tingido) — `pts` pode ser só o trecho novo. */
-  function paintTintStroke(c, st, pts) {
-    var t = terrainInfo(st.t), pat = patternFor(c, t.id);
+  // ---------- Tingimentos (aquarela) ----------
+  // Pincel de discos macios, como nos apps de pintura: ao longo do traço carimba um disco de borda
+  // gaussiana a cada ~18% do raio, numa MÁSCARA do traço; a máscara recebe o pergaminho tingido e
+  // entra no mapa com a opacidade do traço. A "força" (fluxo, `st.f`) é o quanto cada disco cobre:
+  // baixa = véu bem suave que vai encorpando com mais passadas; alta = cor cheia já na 1ª passada.
+  // Como o traço inteiro vira uma máscara só, ele não escurece onde passa por cima de si mesmo e não
+  // mostra os "anéis" das emendas entre trechos. O desenho ao vivo e o redesenho usam o mesmo
+  // carimbo (mesmas posições), então o traço não muda ao soltar.
+  var DAB = null, tintScr = null;
+  function dabSprite() {
+    if (DAB) return DAB;
+    var n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n;
+    var c = cv.getContext('2d'), g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+    [[0, 1], [0.3, 0.9], [0.5, 0.66], [0.7, 0.34], [0.85, 0.12], [1, 0]].forEach(function (s) { g.addColorStop(s[0], 'rgba(0,0,0,' + s[1] + ')'); });
+    c.fillStyle = g; c.fillRect(0, 0, n, n); DAB = cv; return cv;
+  }
+  function tintFlow(st) { return st.f > 0 && st.f <= 1 ? st.f : 0.5; }
+  function tintRadius(st) { return st.s * 0.72; }
+  /** Discos ao longo de pts (mundo; ctx em mundo→px). carry < 0 = início do traço; devolve o carry
+   *  (quanto falta andar até o próximo disco) pra continuar no trecho seguinte sem emenda. */
+  function tintDabs(c, st, pts, carry) {
+    var R = tintRadius(st), sp = Math.max(R * 0.18, 0.4), spr = dabSprite();
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 0.05 + 0.45 * tintFlow(st);
+    var dab = function (x, y) { c.drawImage(spr, x - R, y - R, R * 2, R * 2); };
+    if (carry < 0) { dab(pts[0], pts[1]); carry = sp; }
+    for (var i = 2; i < pts.length; i += 2) {
+      var x0 = pts[i - 2], y0 = pts[i - 1], dx = pts[i] - x0, dy = pts[i + 1] - y0, len = Math.hypot(dx, dy), t = carry;
+      while (t <= len) { dab(x0 + dx * t / len, y0 + dy * t / len); t += sp; }
+      carry = t - len;
+    }
+    c.globalAlpha = 1;
+    return carry;
+  }
+  /** Retângulo em px (do canvas de c) coberto por pts com raio R, recortado ao canvas. */
+  function pxRect(m, pts, R, W, H) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (var i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); }
+    var r = { x: Math.max(0, Math.floor((x0 - R) * m.a + m.e) - 1), y: Math.max(0, Math.floor((y0 - R) * m.d + m.f) - 1) };
+    r.w = Math.min(W, Math.ceil((x1 + R) * m.a + m.e) + 1) - r.x; r.h = Math.min(H, Math.ceil((y1 + R) * m.d + m.f) + 1) - r.y;
+    return r.w > 0 && r.h > 0 ? r : null;
+  }
+  function scratch(w, h) {
+    if (!tintScr) tintScr = document.createElement('canvas');
+    if (tintScr.width < w || tintScr.height < h) { tintScr.width = Math.max(tintScr.width, w); tintScr.height = Math.max(tintScr.height, h); }
+    var c = tintScr.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, w, h);
+    return c;
+  }
+  /** Pinta o pergaminho tingido onde a máscara (já em sc, transformação mundo→px) tem cobertura. */
+  function tintColorize(sc, tid, r) {
+    var t = terrainInfo(tid), pat = patternFor(sc, t.id);
     if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([1, 0, 0, 1, 0, 0]));
-    var o = st.o > 0 && st.o < 1 ? st.o : 1;
-    c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = pat || t.base;
-    drawPathPts(c, pts, true); if (pts.length === 2) c.lineTo(pts[0] + 0.01, pts[1]);
-    c.globalAlpha = 0.14 * o; c.lineWidth = st.s * 1.5; c.stroke();
-    c.globalAlpha = 0.2 * o; c.lineWidth = st.s * 1.2; c.stroke();
-    c.globalAlpha = 0.26 * o; c.lineWidth = st.s * 0.85; c.stroke();
-    c.restore();
+    var m = sc.getTransform();
+    sc.globalCompositeOperation = 'source-in'; sc.fillStyle = pat || t.base;
+    sc.fillRect((-m.e) / m.a, (-m.f) / m.d, r.w / m.a, r.h / m.d);
+    sc.globalCompositeOperation = 'source-over';
+  }
+  function tintOpacity(st) { return st.o > 0 && st.o < 1 ? st.o : 1; }
+  /** Traço de tingimento inteiro em c (ctx com a transformação mundo→px). */
+  function renderTintStroke(c, st) {
+    if (st.fill) { paintAny(c, st, c.getTransform().a); return; }
+    var m = c.getTransform(), r = pxRect(m, st.p, tintRadius(st), c.canvas.width, c.canvas.height);
+    if (!r) return;
+    var sc = scratch(r.w, r.h);
+    sc.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
+    tintDabs(sc, st, st.p, -1);
+    tintColorize(sc, st.t, r);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = tintOpacity(st); c.globalCompositeOperation = 'source-over';
+    c.drawImage(tintScr, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h); c.restore();
+  }
+  // Tingimento AO VIVO: no começo do traço o mapa é separado em "embaixo" (terra + tingimentos), "em
+  // cima" (outros traços + tinta da costa) e a máscara da terra; a cada quadro só o retângulo em volta
+  // do trecho novo é recomposto (embaixo + traço recortado pela terra + em cima). Antes cada movimento
+  // recompunha a tela inteira, e o mouse "pulava" do primeiro ao último ponto.
+  var liveTintBufs = null;
+  function liveBuf(i, w, h) {
+    liveTintBufs = liveTintBufs || [];
+    var cv = liveTintBufs[i] || (liveTintBufs[i] = document.createElement('canvas'));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } else { var c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, w, h); }
+    return cv;
+  }
+  function startLiveTint(map, st) {
+    var W = canvas.width / dpr, H = canvas.height / dpr, tw = terrainCache.width, th = terrainCache.height, k = tw / W, z = view.z * k;
+    var lt = { carry: -1, z: z, chart: chartMode(map) };
+    lt.A = liveBuf(0, tw, th); lt.L = liveBuf(1, tw, th);
+    if (lt.chart) {
+      buildChartMid(map, view, W, H, tw, th);
+      composeChart(lt.A, map, view, k, 'below');
+      lt.B = liveBuf(2, tw, th); composeChart(lt.B, map, view, k, 'above');
+      var cs = ensureCoast(map);
+      lt.M = liveBuf(3, tw, th);
+      var mc = lt.M.getContext('2d'); mc.imageSmoothingEnabled = true;
+      mc.setTransform(z, 0, 0, z, -view.x * z, -view.y * z); mc.drawImage(cs.landC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx); mc.setTransform(1, 0, 0, 1, 0, 0);
+    } else {
+      lt.A.getContext('2d').drawImage(terrainCache, 0, 0);
+    }
+    lt.L.getContext('2d').setTransform(z, 0, 0, z, -view.x * z, -view.y * z);
+    return lt;
+  }
+  function liveTintSeg(lt, st, pts) {
+    var lc = lt.L.getContext('2d');
+    lt.carry = tintDabs(lc, st, pts, lt.carry);
+    var r = pxRect(lc.getTransform(), pts, tintRadius(st), lt.L.width, lt.L.height);
+    if (!r) return;
+    var sc = scratch(r.w, r.h);
+    sc.drawImage(lt.L, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    sc.setTransform(lt.z, 0, 0, lt.z, -view.x * lt.z - r.x, -view.y * lt.z - r.y);
+    tintColorize(sc, st.t, r);
+    sc.setTransform(1, 0, 0, 1, 0, 0);
+    if (lt.M) { sc.globalCompositeOperation = 'destination-in'; sc.drawImage(lt.M, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h); sc.globalCompositeOperation = 'source-over'; }
+    var c = terrainCache.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    c.clearRect(r.x, r.y, r.w, r.h);
+    c.drawImage(lt.A, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    c.globalAlpha = tintOpacity(st); c.drawImage(tintScr, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h); c.globalAlpha = 1;
+    if (lt.B) c.drawImage(lt.B, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+  }
+  /** Fim do traço na Carta: a máscara pronta vai pra camada de tingimentos (sem refazer as outras). */
+  function commitLiveTint(lt, st) {
+    if (!lt.chart || !chartMid || chartMid.tint.width !== lt.L.width || chartMid.tint.height !== lt.L.height) return false;
+    var r = pxRect(lt.L.getContext('2d').getTransform(), st.p, tintRadius(st), lt.L.width, lt.L.height);
+    if (r) {
+      var sc = scratch(r.w, r.h);
+      sc.drawImage(lt.L, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+      sc.setTransform(lt.z, 0, 0, lt.z, -view.x * lt.z - r.x, -view.y * lt.z - r.y);
+      tintColorize(sc, st.t, r);
+      var tc = chartMid.tint.getContext('2d');
+      tc.save(); tc.setTransform(1, 0, 0, 1, 0, 0); tc.globalAlpha = tintOpacity(st); tc.globalCompositeOperation = 'source-over';
+      tc.drawImage(tintScr, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h); tc.restore();
+    }
+    return true;
   }
 
   /** Pinta as peças dos hexágonos VISÍVEIS (ctx já em coordenadas de mundo). `zz` = px por unidade. */
@@ -1705,8 +1839,11 @@
       var before = JSON.stringify(map);
       var st = { id: mid('st'), t: tool === 'eraser' ? 'erase' : (tool === 'decal' ? ui.decal : ui.terrain), s: ui.brush, p: [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10] };
       if (ui.opacity < 1) st.o = ui.opacity;
+      var tintLive = tool === 'brush' && (chartMode(map) ? isTint(st.t) : terrainInfo(st.t).soft);
+      if (tintLive) st.f = ui.flow;
+      var lt = tintLive ? startLiveTint(map, st) : null; // antes de entrar na lista: as camadas são do mapa sem ele
       map.strokes.push(st);
-      draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, live: st.o < 1 && !chartMode(map) };
+      draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, lt: lt, live: !tintLive && st.o < 1 && !chartMode(map) };
       if (draft.live) startLiveLayer();
       paintIncremental(map, st, st.p.length - 2);
       return;
@@ -1784,6 +1921,12 @@
     var c = terrainCache.getContext('2d'), k = terrainCache.width / W;
     c.setTransform(view.z * k, 0, 0, view.z * k, -view.x * view.z * k, -view.y * view.z * k);
     var live = draft && draft.st === st && draft.live;
+    if (draft && draft.st === st && draft.lt) {
+      // tingimento ao vivo: só o retângulo em volta do trecho novo
+      liveTintSeg(draft.lt, st, from === 0 ? st.p.slice(0, 2) : st.p.slice(Math.max(0, from - 2)));
+      requestDraw();
+      return;
+    }
     if (chartMode(map) && !isDecal(st)) {
       // Carta: Terra/Mar/borracha vão pra costa (refeita só em volta do pincel, uma vez por quadro);
       // tingimentos e outros traços vão pra camada deles e tudo é recomposto recortado pela terra
@@ -1791,14 +1934,16 @@
       buildChartMid(map, view, W, H, terrainCache.width, terrainCache.height);
       var z2 = view.z * k, setT = function (cc) { cc.setTransform(z2, 0, 0, z2, -view.x * z2, -view.y * z2); };
       if (st.t === 'land' || cutsLand(st)) {
-        if (cutsLand(st)) { var oc2 = chartMid.other.getContext('2d'); setT(oc2); paintRaw(oc2, { t: 'erase', s: st.s, p: seg2.p }, z2); oc2.setTransform(1, 0, 0, 1, 0, 0); }
+        if (cutsLand(st)) {
+          [chartMid.other, chartMid.tint].forEach(function (cv) { var oc2 = cv.getContext('2d'); setT(oc2); paintRaw(oc2, { t: 'erase', s: st.s, p: seg2.p }, z2); oc2.setTransform(1, 0, 0, 1, 0, 0); });
+        }
         chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
         coastAddSegment(map, seg2);
         return;
       }
-      var lay = isTint(st.t) ? chartMid.tint : chartMid.other, lc2 = lay.getContext('2d');
+      var lc2 = chartMid.other.getContext('2d');
       setT(lc2);
-      if (isTint(st.t)) paintTintStroke(lc2, st, seg2.p); else { lc2.save(); clipPaper(lc2, map); paintStroke(lc2, seg2, z2); lc2.restore(); }
+      lc2.save(); clipPaper(lc2, map); paintStroke(lc2, seg2, z2); lc2.restore();
       lc2.setTransform(1, 0, 0, 1, 0, 0);
       chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
       composeChart(terrainCache, map, view, k);
@@ -1840,8 +1985,17 @@
     if (!map) return;
     if (draft && draft.type === 'tiles') { var hm = hAt(map.hex, p.x, p.y); if (hm) paintHex(map, hm); return; }
     if (draft && draft.type === 'stroke') {
-      var st = draft.st, lx = st.p[st.p.length - 2], ly = st.p[st.p.length - 1];
-      if (Math.hypot(p.x - lx, p.y - ly) >= Math.max(2 / view.z, st.s * 0.12)) { st.p.push(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10); paintIncremental(map, st, st.p.length - 2); }
+      // todos os pontos do movimento (o navegador junta vários por quadro) e uma pintura por quadro
+      var st = draft.st, n0 = st.p.length, gap = Math.max(2 / view.z, st.s * (draft.lt ? 0.05 : 0.12));
+      var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+      (evs && evs.length ? evs : [e]).forEach(function (ev) {
+        var q = ev === e ? p : worldOf(ev), lx = st.p[st.p.length - 2], ly = st.p[st.p.length - 1];
+        if (Math.hypot(q.x - lx, q.y - ly) >= gap) st.p.push(Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10);
+      });
+      if (st.p.length > n0) {
+        if (draft.paintFrom == null) draft.paintFrom = n0;
+        if (!draft.raf) draft.raf = requestAnimationFrame(function () { flushStrokePaint(map); });
+      }
       return;
     }
     if (draft && draft.type === 'scatter') {
@@ -1890,8 +2044,18 @@
     }
   }
 
+  /** Pinta o que o traço em andamento acumulou desde o último quadro. */
+  function flushStrokePaint(map) {
+    if (!draft || draft.type !== 'stroke') return;
+    if (draft.raf) { cancelAnimationFrame(draft.raf); draft.raf = 0; }
+    if (draft.paintFrom == null) return;
+    var from = draft.paintFrom; draft.paintFrom = null;
+    paintIncremental(map, draft.st, from);
+  }
+
   function onPointerUp() {
     var map = activeMap();
+    if (draft && draft.type === 'stroke' && map) flushStrokePaint(map);
     if (draft && draft.type === 'path' && draft.free) {
       // simplifica o traço (≈2 px de tela de tolerância): fica leve e editável pelas alças
       draft.pts = simplifyPts(draft.pts, 2 / view.z);
@@ -1918,7 +2082,11 @@
     }
     if (draft && (draft.type === 'stroke' || draft.type === 'scatter') && map) {
       var hh = hist(map); hh.u.push(draft.before); if (hh.u.length > 60) hh.u.shift(); hh.r = [];
-      map._sv = (map._sv || 0) + 1; draft = null; terrainKey = ''; changed({ noPanel: true });
+      var committed = draft.lt && commitLiveTint(draft.lt, draft.st);
+      map._sv = (map._sv || 0) + 1;
+      // Carta: o traço já está na camada de tingimentos — só a chave muda (não refaz os outros traços)
+      if (committed) chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
+      draft = null; terrainKey = ''; changed({ noPanel: true });
     }
     drag = null;
   }
@@ -1950,7 +2118,10 @@
       var ni = root.querySelector('[data-asel="name"]'); if (ni) ni.focus();
     } else if (d.type === 'path' && d.pts.length >= 4) {
       var pa = { id: mid('pa'), name: '', pts: d.pts.slice(), kind: ui.pathKind };
-      mutate(function (m) { m.paths.push(pa); }); selected = { type: 'path', id: pa.id }; refreshPanel();
+      mutate(function (m) { m.paths.push(pa); });
+      // caminho pronto: volta pra seta, já com ele selecionado (alças pra ajustar)
+      ui.tool = 'select'; renderRail(); renderOptbar(); setCursor();
+      selected = { type: 'path', id: pa.id }; refreshPanel();
     }
     requestDraw();
   }
@@ -2165,7 +2336,7 @@
     } else if (t === 'brush' || t === 'eraser' || t === 'fill') {
       if (t !== 'eraser') {
         // procedurais + texturas do pacote usadas por último; a biblioteca completa abre no botão
-        var texIds = TERRAINS.map(function (tr) { return tr.id; }).concat(ui.recentTex.filter(function (id) { return PACK_TEX[id]; }));
+        var texIds = TERRAINS.filter(function (tr) { return !tr.hidden || ui.terrain === tr.id; }).map(function (tr) { return tr.id; }).concat(ui.recentTex.filter(function (id) { return PACK_TEX[id]; }));
         if (PACK_TEX[ui.terrain] && texIds.indexOf(ui.terrain) === -1) texIds.push(ui.terrain);
         html += '<div class="at-terrains">' + texIds.map(function (id) {
           return '<button type="button" class="at-terrain' + (ui.terrain === id ? ' at-terrain-on' : '') + '" data-at-terrain="' + id + '" title="' + escapeHtml(terrainInfo(id).label) + '" style="background-image:url(' + terrainThumb(id) + ')"></button>';
@@ -2175,6 +2346,7 @@
       }
       if (t !== 'fill') html += range('brush', 10, 800, 5, ui.brush, 'Tamanho');
       html += range('opacity', 0.05, 1, 0.05, ui.opacity, 'Opacidade', pct);
+      if (t === 'brush' && (isTint(ui.terrain) || terrainInfo(ui.terrain).soft)) html += range('flow', 0.05, 1, 0.05, ui.flow, '<span title="Quanto cada passada cobre: baixa = véu suave que encorpa com mais passadas; alta = cor cheia de primeira">Força</span>', pct);
       if (t === 'fill') html += '<span class="text-xs text-muted">Preenche até a borda de outro terreno ou do mapa</span>';
     } else if (t === 'decal') {
       var decIds = ui.recentDecal.filter(function (id) { return PACK_BR[id]; });
@@ -2634,11 +2806,12 @@
         if (o === 'brush') ui.brush = Number(t.value);
         else if (o === 'tileRadius') ui.tileRadius = Number(t.value);
         else if (o === 'opacity') ui.opacity = Number(t.value);
+        else if (o === 'flow') ui.flow = Number(t.value);
         else if (o === 'stampOpacity') ui.stampOpacity = Number(t.value);
         else if (o === 'stampRot') ui.stampRot = Number(t.value);
         else if (o === 'stampScale') ui.stampScale = Number(t.value);
         else if (o === 'regionColor') ui.regionColor = t.value;
-        var lab = root.querySelector('[data-at-optval="' + o + '"]'); if (lab) lab.textContent = o === 'stampScale' ? Number(t.value).toFixed(1) + '×' : (o === 'opacity' || o === 'stampOpacity') ? Math.round(Number(t.value) * 100) + '%' : o === 'stampRot' ? t.value + '°' : t.value;
+        var lab = root.querySelector('[data-at-optval="' + o + '"]'); if (lab) lab.textContent = o === 'stampScale' ? Number(t.value).toFixed(1) + '×' : (o === 'opacity' || o === 'stampOpacity' || o === 'flow') ? Math.round(Number(t.value) * 100) + '%' : o === 'stampRot' ? t.value + '°' : t.value;
         return;
       }
       if (!map) return;
