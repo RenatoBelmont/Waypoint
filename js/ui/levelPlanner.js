@@ -1816,6 +1816,11 @@
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerUp);
+    // iPad: Pencil desenha, dedos navegam (um arrasta, dois dão zoom), palma ignorada (js/stylus.js)
+    if (GDC.stylus) GDC.stylus.attachCanvas(canvas, {
+      panBy: function (dx, dy) { view.ox -= dx / view.z; view.oy -= dy / view.z; requestDraw(); },
+      zoomBy: function (mx, my, f) { zoomAt(mx, my, view.z * f); },
+    });
     canvas.addEventListener('pointerleave', function () { hover = null; requestDraw(); });
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });

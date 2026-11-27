@@ -287,6 +287,28 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   A data local é `updatedAt` do índice de projetos (só muda quando o autosave grava; abrir não muda).
 - Autosave tem debounce de 600 ms; `flushAutosave` grava na hora em pagehide/beforeunload/aba oculta.
 
+## iPad e Apple Pencil
+
+- Renato desenha no iPad 9 (Safari, 810×1080 em pé / 1080×810 deitado → trilho só de ícones; rodapé
+  curto abaixo de 1100px). Alturas de tela usam `100dvh` (com `100vh` de reserva): no Safari do iPad o
+  `100vh` inclui a barra de endereço e cortava o fim do Designer de Cartas e do trilho.
+- Convenção dos apps de arte: **Pencil desenha, dedos navegam** (1 dedo arrasta o quadro, 2 dão zoom
+  em pinça), palma ignorada. `js/stylus.js` (`GDC.stylus`): `seen()/markSeen()` lembram em localStorage
+  `gdc:stylusSeen` que o aparelho tem Pencil — antes disso, um dedo ainda desenha (iPad sem caneta,
+  notebook com tela touch). `attachCanvas(canvas, { panBy, zoomBy })` liga isso aos canvas de pointer
+  events (Plantas de fase e Atlas), escutando na CAPTURA do pai do canvas (decide antes da ferramenta).
+- Mural (eventos de toque): `touchstart` em captura no viewport decide desenhar/navegar; `touchType ===
+  'stylus'` identifica a Pencil (o Safari dá isso; o Chromium não — o teste define no objeto Touch). O
+  traço segue o toque pelo `identifier` (a palma pode ser `touches[0]`). Pressão: `Touch.force` vira `p`
+  (0–1) em cada ponto do traço da CANETA (`DATA_REVISION` 3) e o traço é desenhado como contorno
+  preenchido (`pressurePath`, 0,25×–1,75× da espessura base); no PDF vira polígono. Mouse e dedo não
+  gravam `p` e mantêm o traço de espessura fixa.
+- Arrastos que eram só de mouse (pan da Árvore, elementos/alças/camadas do Designer de Cartas, quadrado
+  e faixa do seletor de cor) usam pointer events (`pointerup` + `pointercancel`). Áreas de desenho e
+  arrasto têm `touch-action: none` e sem lupa/seleção do iOS (exceto o texto em edição na carta).
+- Teste: toque/Pencil simulados no Chromium (`hasTouch`, TouchEvent com `touchType`/`force`, PointerEvent
+  `pen`/`touch`). Sem pressão no Atlas por enquanto (traço do terreno tem tamanho fixo por traço).
+
 ## Google Drive (nuvem)
 
 - `js/cloudDrive.js` (`GDC.cloud`, serviço) + `js/ui/cloudPanel.js` (painel, conflito, seção da tela de

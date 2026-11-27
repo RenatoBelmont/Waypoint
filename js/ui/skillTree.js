@@ -161,7 +161,7 @@
   }
 
   function bindPanZoom() {
-    svgEl.addEventListener('mousedown', function (e) {
+    svgEl.addEventListener('pointerdown', function (e) {
       if (e.target.closest('[data-skilltree-node]')) return;
       var start = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty };
       var onMove = function (ev) {
@@ -170,11 +170,11 @@
         applyViewTransform();
       };
       var onUp = function () {
-        document.removeEventListener('mousemove', onMove);
-        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
       };
-      document.addEventListener('mousemove', onMove);
-      document.addEventListener('mouseup', onUp);
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp); document.addEventListener('pointercancel', onUp);
     });
     svgEl.addEventListener('wheel', function (e) {
       e.preventDefault();

@@ -384,7 +384,7 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .h-40 { height: 10rem; }
 .h-full { height: 100%; }
 .h-\[400px\] { height: 400px; }
-.min-h-screen { min-height: 100vh; }
+.min-h-screen { min-height: 100vh; min-height: 100dvh; }
 .min-h-\[220px\] { min-height: 220px; }
 
 .w-1\.5 { width: .375rem; }
@@ -475,7 +475,7 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
   .lg\:sticky { position: sticky; }
   .lg\:top-20 { top: 5rem; }
   .lg\:self-start { align-self: flex-start; }
-  .lg\:h-\[calc\(100vh-7rem\)\] { height: calc(100vh - 7rem); }
+  .lg\:h-\[calc\(100vh-7rem\)\] { height: calc(100vh - 7rem); height: calc(100dvh - 7rem); }
 }
 
 /* =========================================================================
@@ -489,10 +489,10 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 
 /* ---------- Layout do Bancada: trilho lateral + cabeçalho fixo + área de trabalho ---------- */
 #gdc-header { display: contents; }
-.wp-app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; background-color: var(--bg); }
+.wp-app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; min-height: 100dvh; background-color: var(--bg); }
 .wp-main { grid-column: 2; grid-row: 2; min-width: 0; }
 
-.rail { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 0; height: 100vh; z-index: 40; display: flex; flex-direction: column; gap: 24px; padding: 20px 14px; overflow-y: auto; background-color: var(--srf); border-right: 1px solid var(--line); }
+.rail { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 0; height: 100vh; height: 100dvh; z-index: 40; display: flex; flex-direction: column; gap: 24px; padding: 20px 14px; overflow-y: auto; background-color: var(--srf); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 6px; min-width: 0; }
 .mark { width: 44px; height: 44px; flex-shrink: 0; border-radius: var(--r-md); background-color: #171b18; display: grid; place-items: center; }
 .dark .mark { box-shadow: inset 0 0 0 1px var(--line); }
@@ -572,7 +572,7 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .preview-sticky-wrap { }
 @media (min-width: 1024px) { .preview-sticky-wrap { position: sticky; top: 104px; align-self: flex-start; width: 100%; } }
 .preview-sticky-inner { display: flex; flex-direction: column; overflow: hidden; }
-@media (min-width: 1024px) { .preview-sticky-inner { max-height: calc(100vh - 128px); } }
+@media (min-width: 1024px) { .preview-sticky-inner { max-height: calc(100vh - 128px); max-height: calc(100dvh - 128px); } }
 .preview-mount { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 /* Painel de progresso do builder */
@@ -1698,7 +1698,7 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
    (ver .card-designer-shell) — substitui o grid de 3 colunas fixas de antes. ---------- */
 
 .card-designer-shell {
-  display: flex; position: relative; height: calc(100vh - 10.5rem); min-height: 26rem;
+  display: flex; position: relative; height: calc(100vh - 10.5rem); height: calc(100dvh - 10.5rem); min-height: 26rem;
   border-radius: .75rem; overflow: hidden; background-color: rgb(var(--bg-surface));
   border: 1px solid rgb(var(--border-default));
 }
@@ -1829,7 +1829,7 @@ body.card-designer-resizing-cols { cursor: col-resize; user-select: none; } /* r
 .card-designer-preview-side-tab-active { color: rgb(var(--text-primary)); background-color: rgb(var(--bg-surface)); }
 
 @media (max-width: 1024px) {
-  .card-designer-shell { height: calc(100vh - 9rem); }
+  .card-designer-shell { height: calc(100vh - 9rem); height: calc(100dvh - 9rem); }
   .card-designer-rail-panel { width: 100%; max-width: 100%; }
 }
 
@@ -2599,3 +2599,20 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
 /* Versão do app no rodapé */
 .app-footer-end { display: inline-flex; align-items: center; gap: 12px; }
 .app-version { padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--r-full); font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+
+/* ---------- iPad / Apple Pencil ---------- */
+/* Traço da Pencil no Mural: contorno preenchido (espessura pela pressão) */
+.mural-stroke-fill { stroke: none; pointer-events: none; }
+/* Áreas de desenho e arrasto: sem rolar a página, sem lupa/menu de toque longo e sem seleção de texto
+   do iOS enquanto a Pencil ou o dedo trabalham ali. */
+.mural-board-viewport, .skilltree-svg, .lp-canvas-wrap canvas, .at-stage canvas, #cd-preview-card,
+.card-designer-color-square, .card-designer-color-hue, [data-drag-handle] {
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+/* Tablet (iPad): rodapé em uma linha, só a identificação + versão */
+@media (max-width: 1099px) {
+  .app-footer-end > span:first-child { display: none; }
+  .app-footer .row { flex-wrap: nowrap; }
+  .app-footer .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+#cd-preview-card [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

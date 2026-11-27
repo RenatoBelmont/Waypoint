@@ -2308,8 +2308,8 @@
           x: Math.round(dragState.pendingX * 10) / 10, y: Math.round(dragState.pendingY * 10) / 10,
         };
       }
-      document.removeEventListener('mousemove', onDragMove);
-      document.removeEventListener('mouseup', onDragEnd);
+      document.removeEventListener('pointermove', onDragMove);
+      document.removeEventListener('pointerup', onDragEnd); document.removeEventListener('pointercancel', onDragEnd);
       removeAlignGuides();
       dragState = null;
       if (patch) {
@@ -2341,7 +2341,7 @@
       });
       previewEl.querySelectorAll('[data-field-id]').forEach(function (el) {
         var fieldId0 = el.getAttribute('data-field-id');
-        el.addEventListener('mousedown', function (e) {
+        el.addEventListener('pointerdown', function (e) {
           if (e.target.closest('[data-resize-handle]') || e.target.closest('[data-rotate-handle]')) return;
           if (fieldId0 === editingFieldId) return; // editando texto: deixa o clique posicionar o cursor normalmente
           // Clicar em OUTRO campo enquanto um texto está em edição: sai do modo de edição primeiro
@@ -2361,8 +2361,8 @@
           }
           e.preventDefault();
           dragState = { fieldId: fieldId, mode: 'move', startX: e.clientX, startY: e.clientY, origX: f.x, origY: f.y, pendingX: f.x, pendingY: f.y, moved: false };
-          document.addEventListener('mousemove', onDragMove);
-          document.addEventListener('mouseup', onDragEnd);
+          document.addEventListener('pointermove', onDragMove);
+          document.addEventListener('pointerup', onDragEnd); document.addEventListener('pointercancel', onDragEnd);
         });
         // Botão direito seleciona o campo e já abre o balão contextual na hora, sem precisar arrastar
         // nem clicar com o esquerdo primeiro — atalho rápido pra ajustar um campo que já está visível.
@@ -2396,7 +2396,7 @@
         // ramo "!moved && mode === 'move'") — não depende de duplo-clique.
       });
       previewEl.querySelectorAll('[data-resize-handle]').forEach(function (el) {
-        el.addEventListener('mousedown', function (e) {
+        el.addEventListener('pointerdown', function (e) {
           e.preventDefault();
           e.stopPropagation();
           var fieldId = el.getAttribute('data-resize-handle');
@@ -2408,12 +2408,12 @@
             origX: f.x, origY: f.y, origW: f.w, origH: f.h, origRotation: f.rotation,
             pendingX: f.x, pendingY: f.y, pendingW: f.w, pendingH: f.h, moved: false,
           };
-          document.addEventListener('mousemove', onDragMove);
-          document.addEventListener('mouseup', onDragEnd);
+          document.addEventListener('pointermove', onDragMove);
+          document.addEventListener('pointerup', onDragEnd); document.addEventListener('pointercancel', onDragEnd);
         });
       });
       previewEl.querySelectorAll('[data-rotate-handle]').forEach(function (el) {
-        el.addEventListener('mousedown', function (e) {
+        el.addEventListener('pointerdown', function (e) {
           e.preventDefault();
           e.stopPropagation();
           var fieldId = el.getAttribute('data-rotate-handle');
@@ -2429,8 +2429,8 @@
             centerX: rect.left + rect.width / 2, centerY: rect.top + rect.height / 2,
             origRotation: f.rotation, pendingRotation: f.rotation, moved: false,
           };
-          document.addEventListener('mousemove', onDragMove);
-          document.addEventListener('mouseup', onDragEnd);
+          document.addEventListener('pointermove', onDragMove);
+          document.addEventListener('pointerup', onDragEnd); document.addEventListener('pointercancel', onDragEnd);
         });
       });
 
@@ -2512,6 +2512,7 @@
         // Enter normal insere quebra de linha (campo já suporta multi-linha) — só Esc/clicar fora sai.
       });
       el.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     }
 
     // ---------- Tela cheia (padrão do app: js/telaCheia.js) ----------
@@ -3206,7 +3207,7 @@
 
     function bindFieldsListEvents() {
       fieldsListEl.querySelectorAll('[data-drag-handle]').forEach(function (handle) {
-        handle.addEventListener('mousedown', function (e) {
+        handle.addEventListener('pointerdown', function (e) {
           e.preventDefault();
           var fieldId = handle.getAttribute('data-drag-handle');
           var card = fieldsListEl.querySelector('[data-field-row="' + fieldId + '"]');
@@ -3228,8 +3229,8 @@
             else fieldsListEl.insertBefore(card, overCard.nextSibling);
           }
           function onUp() {
-            document.removeEventListener('mousemove', onMove);
-            document.removeEventListener('mouseup', onUp);
+            document.removeEventListener('pointermove', onMove);
+            document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp);
             card.classList.remove('card-designer-layer-dragging');
             document.body.classList.remove('card-designer-resizing-cols');
             // A lista mostra do topo (frente) pra baixo (fundo) — o oposto da ordem interna do
@@ -3244,8 +3245,8 @@
             }
             repaintFieldsList();
           }
-          document.addEventListener('mousemove', onMove);
-          document.addEventListener('mouseup', onUp);
+          document.addEventListener('pointermove', onMove);
+          document.addEventListener('pointerup', onUp); document.addEventListener('pointercancel', onUp);
         });
       });
       fieldsListEl.querySelectorAll('[data-inline-text]').forEach(function (el) {

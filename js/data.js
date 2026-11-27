@@ -10,12 +10,12 @@
   // cópia antiga do app, ao abrir um projeto salvo por uma mais nova, normaliza e DESCARTA esses
   // campos em silêncio. Por isso: SUBA ESTE NÚMERO sempre que entrar um campo novo no documento.
   // Cópias com revisão menor que a do arquivo/projeto se recusam a importar e abrem só pra leitura.
-  var DATA_REVISION = 2; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno
+  var DATA_REVISION = 3; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno; 3: pressão da Pencil nos traços do Mural
 
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.0.0';
+  var APP_VERSION = '3.1.0';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
@@ -892,7 +892,10 @@
       // servem apenas de caixa delimitadora pro marquee e pra o hit-test de clique selecionar o traço.
       item.tool = strokeTool;
       item.points = Array.isArray(raw.points)
-        ? raw.points.filter(function (p) { return p && isFinite(p.x) && isFinite(p.y); }).map(function (p) { return { x: p.x, y: p.y }; })
+        ? raw.points.filter(function (p) { return p && isFinite(p.x) && isFinite(p.y); }).map(function (p) {
+            // p = pressão da Apple Pencil (0–1), só nos traços feitos com ela
+            return (typeof p.p === 'number' && isFinite(p.p)) ? { x: p.x, y: p.y, p: Math.max(0, Math.min(1, p.p)) } : { x: p.x, y: p.y };
+          })
         : [];
       item.strokeWidth = isFinite(raw.strokeWidth) ? raw.strokeWidth : (strokeTool === 'highlighter' ? 14 : 3);
     }

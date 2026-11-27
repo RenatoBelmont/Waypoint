@@ -463,6 +463,43 @@
     return points.map(function (p, i) { return (i === 0 ? 'M' : 'L') + p.x + ',' + p.y; }).join(' ');
   }
 
+  // Traço da Apple Pencil: cada ponto guarda a pressão (p, 0–1) e a caneta vira um contorno preenchido
+  // com espessura variável (0,25× a 1,75× a espessura base; p=0,5 = espessura base). Mouse e dedo não
+  // gravam p e continuam com o traço de espessura fixa de sempre.
+  function hasPressure(points) { return !!(points && points.length > 1 && typeof points[0].p === 'number'); }
+
+  /** Lados esquerdo/direito do contorno e o meio-raio em cada ponta. */
+  function pressureSides(points, base) {
+    var n = points.length;
+    var w = points.map(function (p) { return base * (0.25 + 1.5 * (typeof p.p === 'number' ? p.p : 0.5)) / 2; });
+    var sw = w.map(function (v, i) { return ((w[i - 1] != null ? w[i - 1] : v) + 2 * v + (w[i + 1] != null ? w[i + 1] : v)) / 4; });
+    var left = [], right = [];
+    for (var i = 0; i < n; i++) {
+      var a = points[Math.max(i - 1, 0)], b = points[Math.min(i + 1, n - 1)];
+      var dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+      var nx = -dy / len, ny = dx / len, r = Math.max(sw[i], 0.3);
+      left.push({ x: points[i].x + nx * r, y: points[i].y + ny * r });
+      right.push({ x: points[i].x - nx * r, y: points[i].y - ny * r });
+    }
+    return { left: left, right: right, r0: Math.max(sw[0], 0.3), r1: Math.max(sw[n - 1], 0.3) };
+  }
+
+  function pressurePath(points, base) {
+    var s = pressureSides(points, base), f = function (p) { return p.x.toFixed(2) + ',' + p.y.toFixed(2); };
+    var n = s.left.length;
+    return 'M' + s.left.map(f).join(' L') +
+      ' A' + s.r1.toFixed(2) + ' ' + s.r1.toFixed(2) + ' 0 0 0 ' + f(s.right[n - 1]) +
+      ' L' + s.right.slice().reverse().map(f).join(' L') +
+      ' A' + s.r0.toFixed(2) + ' ' + s.r0.toFixed(2) + ' 0 0 0 ' + f(s.left[0]) + ' Z';
+  }
+
+  function strokeLineMarkup(cls, points, tool, color, width) {
+    if (tool !== 'highlighter' && hasPressure(points)) {
+      return '<path class="' + cls + ' mural-stroke-fill" d="' + pressurePath(points, width) + '" style="fill:' + color + ';"></path>';
+    }
+    return '<path class="' + cls + '" d="' + strokePointsToPath(points) + '" style="stroke:' + color + ';stroke-width:' + width + 'px;"></path>';
+  }
+
   function strokeMarkup(item) {
     var selected = isSelected(item.id);
     var d = strokePointsToPath(item.points);
@@ -470,7 +507,7 @@
     return (
       '<g data-mural-item="' + item.id + '" class="mural-stroke' + (selected ? ' mural-stroke-selected' : '') + (isHi ? ' mural-stroke-highlighter' : ' mural-stroke-pen') + '">' +
       '  <path class="mural-stroke-hit" d="' + d + '" tabindex="0" aria-label="' + itemKindLabel(item) + ', tecla Delete exclui"></path>' +
-      '  <path class="mural-stroke-line" d="' + d + '" style="stroke:' + item.color + ';stroke-width:' + item.strokeWidth + 'px;"></path>' +
+      '  ' + strokeLineMarkup('mural-stroke-line', item.points, item.tool, item.color, item.strokeWidth) +
       '</g>'
     );
   }
@@ -478,8 +515,8 @@
   function draftStrokeMarkup() {
     if (!drawDraft || !drawDraft.points) return '';
     var isHi = pendingPen.tool === 'highlighter';
-    return '<path class="mural-stroke-draft' + (isHi ? ' mural-stroke-highlighter' : ' mural-stroke-pen') + '" d="' + strokePointsToPath(drawDraft.points) +
-      '" style="stroke:' + pendingPen.color + ';stroke-width:' + (isHi ? 14 : 3) + 'px;"></path>';
+    var cls = 'mural-stroke-draft' + (isHi ? ' mural-stroke-highlighter' : ' mural-stroke-pen');
+    return strokeLineMarkup(cls, drawDraft.points, pendingPen.tool, pendingPen.color, isHi ? 14 : 3);
   }
 
   function svgMarkup() {
@@ -800,25 +837,38 @@
 
   // ---------- Ferramenta de pincel: desenho livre (marca-texto ou caneta) ----------
 
-  function startFreehandDraw(startClientX, startClientY) {
-    var p = clientToBoard(startClientX, startClientY);
+  /** opts (toque): { touchId, stylus, force } — com a Pencil (stylus) cada ponto grava a pressão. */
+  function startFreehandDraw(startClientX, startClientY, opts) {
+    opts = opts || {};
+    var stylus = !!opts.stylus;
+    var withP = function (q, force) { if (stylus) q.p = Math.round(GDC.stylus.pressureOf(force) * 100) / 100; return q; };
+    var p = withP(clientToBoard(startClientX, startClientY), opts.force);
     drawDraft = { points: [p] };
     renderArrowsLayer();
 
-    function addPoint(clientX, clientY) {
-      var q = clientToBoard(clientX, clientY);
+    function addPoint(clientX, clientY, force) {
+      var q = withP(clientToBoard(clientX, clientY), force);
       var last = drawDraft.points[drawDraft.points.length - 1];
       if (last && Math.abs(q.x - last.x) < 0.6 && Math.abs(q.y - last.y) < 0.6) return;
       drawDraft.points.push(q);
       renderArrowsLayer();
     }
+    function ownTouch(list) {
+      for (var i = 0; i < list.length; i++) if (opts.touchId == null || list[i].identifier === opts.touchId) return list[i];
+      return null;
+    }
     function onMouseMove(e) { addPoint(e.clientX, e.clientY); }
-    function onTouchMove(e) { if (e.touches[0]) addPoint(e.touches[0].clientX, e.touches[0].clientY); }
-    function finish() {
+    function onTouchMove(e) { var t = ownTouch(e.touches); if (t) addPoint(t.clientX, t.clientY, t.force); }
+    function unbind() {
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mouseup', onMouseUp);
       document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd);
+      document.removeEventListener('touchcancel', onTouchEnd);
+      activeFreehand = null;
+    }
+    function finish() {
+      unbind();
       var pts = drawDraft ? drawDraft.points : [];
       drawDraft = null;
       if (pts.length < 2) { renderItems(); return; }
@@ -836,11 +886,71 @@
       renderItems();
     }
     function onMouseUp() { finish(); }
-    function onTouchEnd() { finish(); }
+    // Só termina quando sai da tela o toque que desenha (a palma pode levantar no meio do traço).
+    function onTouchEnd(e) { if (ownTouch(e.changedTouches)) finish(); }
+    activeFreehand = { stylus: stylus, cancel: function () { unbind(); drawDraft = null; renderArrowsLayer(); } };
     document.addEventListener('mousemove', onMouseMove);
     document.addEventListener('mouseup', onMouseUp);
     document.addEventListener('touchmove', onTouchMove, { passive: true });
     document.addEventListener('touchend', onTouchEnd);
+    document.addEventListener('touchcancel', onTouchEnd);
+  }
+
+  // ---------- Toque e Apple Pencil (iPad) ----------
+  // Pencil desenha; dedos navegam (um dedo arrasta o quadro, dois dão zoom em pinça). Antes de o app
+  // ver uma Pencil, um dedo ainda desenha com a caneta/linha. Enquanto a Pencil desenha, qualquer outro
+  // toque (palma) é ignorado. Ver js/stylus.js.
+  var activeFreehand = null; // { stylus, cancel() } — traço em andamento
+  var touchNav = null;       // { last: { cx, cy, dist, n } } — navegação com os dedos
+
+  function directTouches(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) if (list[i].touchType !== 'stylus') out.push(list[i]);
+    return out;
+  }
+  function touchSnapshot(list) {
+    if (!list.length) return null;
+    var a = list[0], b = list[1] || a;
+    return { cx: (a.clientX + b.clientX) / 2, cy: (a.clientY + b.clientY) / 2, dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), n: Math.min(list.length, 2) };
+  }
+  function onNavMove(e) {
+    if (!touchNav) return;
+    var now = touchSnapshot(directTouches(e.touches));
+    var last = touchNav.last;
+    touchNav.last = now;
+    if (!now || !last || now.n !== last.n) return;
+    if (e.cancelable) e.preventDefault();
+    view.tx += now.cx - last.cx;
+    view.ty += now.cy - last.cy;
+    if (now.n === 2 && last.dist > 0) {
+      var rect = viewportEl.getBoundingClientRect();
+      var mx = now.cx - rect.left, my = now.cy - rect.top;
+      var ns = clamp(view.scale * now.dist / last.dist, 0.3, 2.5);
+      view.tx = mx - (mx - view.tx) * ns / view.scale;
+      view.ty = my - (my - view.ty) * ns / view.scale;
+      view.scale = ns;
+    }
+    applySurfaceTransform();
+  }
+  function onNavEnd(e) {
+    if (!touchNav) return;
+    var rest = directTouches(e.touches);
+    if (rest.length) { touchNav.last = touchSnapshot(rest); return; }
+    stopTouchNav();
+  }
+  function startTouchNav(list) {
+    if (!touchNav) {
+      document.addEventListener('touchmove', onNavMove, { passive: false });
+      document.addEventListener('touchend', onNavEnd);
+      document.addEventListener('touchcancel', onNavEnd);
+    }
+    touchNav = { last: touchSnapshot(list) };
+  }
+  function stopTouchNav() {
+    touchNav = null;
+    document.removeEventListener('touchmove', onNavMove);
+    document.removeEventListener('touchend', onNavEnd);
+    document.removeEventListener('touchcancel', onNavEnd);
   }
 
   // ---------- Pan (botão direito) / seleção por área (botão esquerdo, ferramenta "Selecionar") ----------
@@ -872,14 +982,33 @@
       }
     }, true);
     viewportEl.addEventListener('touchstart', function (e) {
-      if (activeTool === 'select' || !e.touches[0]) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (activeTool === 'pen') { startFreehandDraw(e.touches[0].clientX, e.touches[0].clientY); return; }
+      var t = e.changedTouches && e.changedTouches[0];
+      if (!t || e.target.closest('button,[data-mural-panel],[data-mural-float-panel]')) return;
+      var stylus = t.touchType === 'stylus';
+      var stop = function () { if (e.cancelable) e.preventDefault(); e.stopPropagation(); };
+      if (stylus) {
+        GDC.stylus.markSeen();
+        if (touchNav) stopTouchNav();
+      } else if (activeFreehand && activeFreehand.stylus) {
+        stop(); return; // palma encostando enquanto a Pencil desenha
+      }
+      var fingers = directTouches(e.touches);
+      if (!stylus && (fingers.length >= 2 || touchNav)) {
+        // segundo dedo: o que o primeiro estava desenhando é descartado e os dois passam a navegar
+        if (activeFreehand && !activeFreehand.stylus) activeFreehand.cancel();
+        stop(); startTouchNav(fingers); return;
+      }
+      if (!stylus && (GDC.stylus.seen() || activeTool === 'select')) {
+        if (activeTool === 'select' && e.target.closest('[data-mural-item]')) return; // arrasta o item
+        stop(); startTouchNav(fingers); return;
+      }
+      if (activeTool === 'select') return;
+      stop();
+      if (activeTool === 'pen') { startFreehandDraw(t.clientX, t.clientY, { touchId: t.identifier, stylus: stylus, force: t.force }); return; }
       var itemEl = e.target.closest('[data-mural-item]');
       var startItem = itemEl ? itemById(itemEl.getAttribute('data-mural-item')) : null;
       if (startItem && (startItem.kind === 'arrow' || startItem.kind === 'stroke')) startItem = null;
-      startArrowDraw(e.touches[0].clientX, e.touches[0].clientY, startItem);
+      startArrowDraw(t.clientX, t.clientY, startItem);
     }, { capture: true, passive: false });
 
     // Botão direito em qualquer lugar do quadro pana, sempre — não depende da ferramenta ativa nem de
@@ -1382,8 +1511,13 @@
 
       // traços livres primeiro, igual à ordem na tela (ficam atrás dos post-its/formas)
       strokeItems.forEach(function (it) {
-        var pts = (it.points || []).map(function (p) { return { x: ox(p.x), y: oy(p.y) }; });
+        var pts = (it.points || []).map(function (p) { return { x: ox(p.x), y: oy(p.y), p: p.p }; });
         var color = it.tool === 'highlighter' ? lightenHex(it.color, 0.55) : it.color;
+        if (it.tool !== 'highlighter' && hasPressure(pts)) {
+          var sides = pressureSides(pts, (it.strokeWidth || 3) * scale);
+          doc.fillPolygon(sides.left.concat(sides.right.slice().reverse()), color);
+          return;
+        }
         doc.strokePolyline(pts, color, Math.max((it.strokeWidth || 3) * scale, 0.5));
       });
 

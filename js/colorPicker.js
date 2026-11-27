@@ -187,11 +187,11 @@
       }
     });
     function bindDrag(el, fn) {
-      el.addEventListener('mousedown', function (e) {
+      el.addEventListener('pointerdown', function (e) {
         e.preventDefault(); fn(e);
         var move = function (ev) { fn(ev); };
-        var up = function () { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
-        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+        var up = function () { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); };
+        document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
       });
     }
     bindDrag(squareEl, function (e) { var r = squareEl.getBoundingClientRect(); hsv.s = clamp((e.clientX - r.left) / r.width, 0, 1); hsv.v = clamp(1 - (e.clientY - r.top) / r.height, 0, 1); paint(); commit(); });

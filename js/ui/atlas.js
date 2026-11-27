@@ -2038,6 +2038,11 @@
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerUp);
+    // iPad: Pencil pinta, dedos navegam (um arrasta, dois dão zoom), palma ignorada (js/stylus.js)
+    if (GDC.stylus) GDC.stylus.attachCanvas(canvas, {
+      panBy: function (dx, dy) { view.x -= dx / view.z; view.y -= dy / view.z; requestDraw(); },
+      zoomBy: function (mx, my, f) { zoomAt(mx, my, view.z * f); },
+    });
     canvas.addEventListener('pointerleave', function () { if (draft && draft.type === 'cursor') { draft = null; requestDraw(); } });
     canvas.addEventListener('dblclick', function (e) {
       if (draft && (draft.type === 'region' || draft.type === 'path')) { e.preventDefault(); finishDraft(); return; }
