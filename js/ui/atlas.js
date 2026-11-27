@@ -17,23 +17,24 @@
   // vista ou os traços mudam; durante a pintura, o segmento novo é desenhado direto no cache.
   // ---------------------------------------------------------------------------------------------
 
-  // Terra, Mar e Campo: o pergaminho dos mapas (js/paperTexture.js) tingido, no estilo do Map Scribe.
+  // Todos os terrenos de cor usam o pergaminho dos mapas (js/paperTexture.js) tingido com a cor base,
+  // no estilo do Map Scribe (os desenhos procedurais — pontos, rachaduras... — ficaram de fora).
   // Terra forma a massa de terra (a costa se desenha sozinha em volta — ver "Carta" abaixo); Mar
-  // devolve o mar (lagos, baías); Campo é um tingimento de aquarela bem fraco, pra ir acumulando.
+  // devolve o mar (lagos, baías); os demais, na Carta, são tingimentos de aquarela sobre a terra.
   var TERRAINS = [
     { id: 'land', label: 'Terra', base: '#efcf96', paper: true },
     { id: 'sea', label: 'Mar', base: '#c9dde0', paper: true },
     { id: 'meadow', label: 'Campo (aquarela)', base: '#bfd08c', paper: true, soft: true },
-    { id: 'sand', label: 'Areia', base: '#d8bf8a', fleck: '#b89a62', kind: 'dots' },
-    { id: 'rock', label: 'Rocha', base: '#8c8479', fleck: '#5f574d', kind: 'cracks' },
-    { id: 'scorched', label: 'Terra queimada', base: '#5e4838', fleck: '#2f241b', kind: 'specks' },
-    { id: 'grass', label: 'Vegetação', base: '#6b8f4e', fleck: '#4c6b36', kind: 'tufts' },
-    { id: 'mutant', label: 'Vegetação mutante', base: '#6d7b3a', fleck: '#8b4fa8', kind: 'blobs' },
-    { id: 'water', label: 'Água', base: '#4b86ad', fleck: '#8fc0de', kind: 'waves' },
-    { id: 'acid', label: 'Ácido / radiação', base: '#79c443', fleck: '#d4ff7a', kind: 'bubbles' },
-    { id: 'ruins', label: 'Ruínas / asfalto', base: '#8e8a84', fleck: '#5c5955', kind: 'bricks' },
-    { id: 'metal', label: 'Piso metálico', base: '#8f9aa5', fleck: '#6b7682', kind: 'plates' },
-    { id: 'void', label: 'Espaço / vazio', base: '#121729', fleck: '#e2e8f0', kind: 'stars' },
+    { id: 'sand', label: 'Areia', base: '#d8bf8a', fleck: '#b89a62', kind: 'dots', paper: true },
+    { id: 'rock', label: 'Rocha', base: '#8c8479', fleck: '#5f574d', kind: 'cracks', paper: true },
+    { id: 'scorched', label: 'Terra queimada', base: '#5e4838', fleck: '#2f241b', kind: 'specks', paper: true },
+    { id: 'grass', label: 'Vegetação', base: '#6b8f4e', fleck: '#4c6b36', kind: 'tufts', paper: true },
+    { id: 'mutant', label: 'Vegetação mutante', base: '#6d7b3a', fleck: '#8b4fa8', kind: 'blobs', paper: true },
+    { id: 'water', label: 'Água', base: '#4b86ad', fleck: '#8fc0de', kind: 'waves', paper: true },
+    { id: 'acid', label: 'Ácido / radiação', base: '#79c443', fleck: '#d4ff7a', kind: 'bubbles', paper: true },
+    { id: 'ruins', label: 'Ruínas / asfalto', base: '#8e8a84', fleck: '#5c5955', kind: 'bricks', paper: true },
+    { id: 'metal', label: 'Piso metálico', base: '#8f9aa5', fleck: '#6b7682', kind: 'plates', paper: true },
+    { id: 'void', label: 'Espaço / vazio', base: '#121729', fleck: '#e2e8f0', kind: 'stars', paper: true },
   ];
   var TERRAIN_BY_ID = {};
   TERRAINS.forEach(function (t) { TERRAIN_BY_ID[t.id] = t; });
@@ -471,11 +472,8 @@
     if (st.p.length === 2) { c.lineTo(st.p[0] + 0.01, st.p[1]); }
     if (erase) c.stroke();
     else if (terrainInfo(st.t).soft) {
-      // Campo: aquarela muito fraca e de borda bem larga — cada pincelada só "suja" um pouco o papel
-      c.globalAlpha = 0.05; c.lineWidth = st.s * 1.5; c.stroke();
-      c.globalAlpha = 0.07; c.lineWidth = st.s * 1.2; c.stroke();
-      c.globalAlpha = 0.09; c.lineWidth = st.s * 0.85; c.stroke();
-      c.restore();
+      // Campo: aquarela de borda larga (mesma força dos tingimentos da Carta)
+      c.restore(); paintTintStroke(c, st, st.p);
       return;
     }
     else {
@@ -695,33 +693,12 @@
     var k = target.width / W;
     c.setTransform(v.z * k, 0, 0, v.z * k, -v.x * v.z * k, -v.y * v.z * k);
     if (map.kind === 'hex') renderHexTiles(c, map, v, W, H, v.z * k);
-    else if (hasCoast(map)) {
-      // Carta: a terra sai da máscara (com a costa), o resto dos traços por cima, e a tinta da costa e
-      // as linhas d'água por último. Mar e borracha recortam os outros terrenos também.
-      var coast = renderCoast(target, map, v, k);
-      c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = true;
-      c.drawImage(coast.land, 0, 0, target.width, target.height);
-      // Campo (aquarela) só tinge a terra, como no Map Scribe: pinta numa camada à parte e recorta
-      // pela terra antes de juntar
-      var meadows = map.strokes.filter(function (st) { return st.t === 'meadow'; });
-      if (meadows.length) {
-        var mt = document.createElement('canvas'); mt.width = target.width; mt.height = target.height;
-        var mx = mt.getContext('2d');
-        mx.setTransform(v.z * k, 0, 0, v.z * k, -v.x * v.z * k, -v.y * v.z * k);
-        meadows.forEach(function (st) { paintAny(mx, st, v.z * k); });
-        mx.setTransform(1, 0, 0, 1, 0, 0); mx.globalCompositeOperation = 'destination-in';
-        mx.drawImage(coast.land, 0, 0, target.width, target.height);
-        c.drawImage(mt, 0, 0);
-      }
-      c.setTransform(v.z * k, 0, 0, v.z * k, -v.x * v.z * k, -v.y * v.z * k);
-      c.save(); clipPaper(c, map);
-      map.strokes.forEach(function (st) {
-        if (st.t === 'land' || st.t === 'meadow') return;
-        paintAny(c, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, v.z * k);
-      });
-      c.restore();
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.drawImage(coast.ink, 0, 0, target.width, target.height);
+    else if (chartMode(map)) {
+      // Carta: terra (costa fixa do mapa, coastState) → tingimentos recortados pela terra → outros
+      // traços → tinta da costa e linhas d'água. As camadas de tela (tingimentos e outros) ficam em
+      // cache; durante a pincelada só a parte mudada é refeita.
+      buildChartMid(map, v, W, H, target.width, target.height);
+      composeChart(target, map, v, k);
     }
     else { c.save(); clipPaper(c, map); map.strokes.forEach(function (st) { paintAny(c, st, v.z * k); }); c.restore(); }
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -731,11 +708,18 @@
   // Máscara de terra (traços "Terra" menos "Mar"/borracha, na ordem) → limiar com ruído (contorno
   // irregular, desenhado à mão) → distância euclidiana exata até a costa (Felzenszwalb) com um leve
   // desfoque (linha sem degraus) → tinta da costa, sombra na beira da terra, mar mais fundo longe da
-  // costa e 4 linhas d'água interrompidas. Tudo em unidades do MUNDO, proporcional ao tamanho do mapa
-  // (f = lado maior / 1600, a escala de um mapa do Map Scribe), então a costa é a mesma em qualquer
-  // zoom e no PNG exportado. Calculado no máximo em ~4 Mpx e ampliado (o export pode ter 120 Mpx).
+  // costa e 4 linhas d'água interrompidas. Como no Map Scribe, a costa vive numa IMAGEM FIXA DO MAPA
+  // (~1,5 Mpx, `rpx` unidades por pixel), calculada uma vez; arrastar e dar zoom só reposicionam a
+  // imagem, e cada trecho de pincel Terra/Mar/borracha refaz só o retângulo em volta dele (uma vez por
+  // quadro), então a topografia aparece enquanto se pinta. Distâncias em unidades do mundo × f (lado
+  // maior / 1600, a escala de um mapa do Map Scribe).
   var COAST = { land: [239, 207, 150], shore: [0.80, 0.68, 0.50], deep: [118, 150, 160], line: [62, 84, 92], ink: [59, 42, 28] };
   function hasCoast(map) { return map.kind !== 'hex' && map.strokes.some(function (st) { return st.t === 'land'; }); }
+  /** Mapa no modo Carta: estilo "Carta" ou com algum traço de Terra. */
+  function chartMode(map) { return map.kind !== 'hex' && (map.style === 'chart' || hasCoast(map)); }
+  /** Terrenos de pergaminho que, na Carta, viram tingimento de aquarela sobre a terra. */
+  function isTint(tid) { var t = TERRAIN_BY_ID[tid]; return !!(t && t.paper && tid !== 'land' && tid !== 'sea'); }
+  function cutsLand(st) { return st.t === 'sea' || st.t === 'erase'; }
 
   var NOISE = null, NN = 512;
   function coastNoise() {
@@ -788,92 +772,126 @@
     for (var y = 0; y < h; y++) edt1(a, y * w, 1, w);
   }
 
-  /** Calcula a costa na vista `v` e devolve { land, ink }: dois canvas do tamanho reduzido que o
-   *  chamador estica sobre o alvo. `k` = pixels do alvo por pixel de tela. */
-  function renderCoast(target, map, v, k) {
+  var coastState = null; // { mapId, key, ox, oy, rpx, W, H, f, mk, mc, M, D, landC, inkC, lctx, ictx, limg, iimg, tex }
+  function coastKey(map) {
+    var b = mapBounds(map), parts = [map.id, b.x, b.y, b.w, b.h];
+    map.strokes.forEach(function (st) { if (st.t === 'land' || cutsLand(st)) parts.push(st.id + ':' + (st.fill ? 'f' : st.p.length) + ':' + st.s); });
+    return parts.join('|');
+  }
+  /** Garante a costa do mapa atualizada (refaz inteira só se os traços de terra mudaram por fora:
+   *  abrir, desfazer, apagar...). */
+  function ensureCoast(map) {
+    if (coastDirty && coastState && coastState.mapId === map.id) processCoastDirty(map);
+    var key = coastKey(map);
+    if (coastState && coastState.mapId === map.id && coastState.key === key) return coastState;
     var t0 = performance.now();
     coastNoise();
     var b = mapBounds(map), f = Math.max(b.w, b.h) / 1600;
-    // tela: até ~0,7 Mpx (a ampliação bilinear mantém a linha lisa e o iPad com dpr 2 não engasga);
-    // export (alvo bem maior que uma tela): até 4 Mpx
-    var big = target.width * target.height > 8e6;
-    var cr = Math.min(1, Math.sqrt((big ? 4e6 : 0.7e6) / (target.width * target.height)));
-    var zz = v.z * k * cr, upw = 1 / zz;                       // px da costa por unidade / unidades por px
-    var DMAX = 64 * f, pad = Math.min(400, Math.ceil(DMAX * zz) + 2);
-    var w = Math.max(1, Math.round(target.width * cr)), h = Math.max(1, Math.round(target.height * cr));
-    var W2 = w + pad * 2, H2 = h + pad * 2;
-    // 1) máscara de terra (com margem, pra costa fora da tela ainda desenhar as linhas d'água)
-    var mk = document.createElement('canvas'); mk.width = W2; mk.height = H2;
-    var mc = mk.getContext('2d');
-    mc.setTransform(zz, 0, 0, zz, -v.x * zz + pad, -v.y * zz + pad);
+    var rpx = Math.max(0.5, Math.sqrt(b.w * b.h / 1.5e6));
+    var Wc = Math.max(1, Math.ceil(b.w / rpx)), Hc = Math.max(1, Math.ceil(b.h / rpx));
+    var cs = coastState && coastState.mapId === map.id && coastState.W === Wc && coastState.H === Hc ? coastState : null;
+    if (!cs) {
+      cs = { mapId: map.id, W: Wc, H: Hc };
+      cs.mk = document.createElement('canvas'); cs.mk.width = Wc; cs.mk.height = Hc; cs.mc = cs.mk.getContext('2d');
+      cs.landC = document.createElement('canvas'); cs.landC.width = Wc; cs.landC.height = Hc; cs.lctx = cs.landC.getContext('2d');
+      cs.inkC = document.createElement('canvas'); cs.inkC.width = Wc; cs.inkC.height = Hc; cs.ictx = cs.inkC.getContext('2d');
+      cs.limg = cs.lctx.createImageData(Wc, Hc); cs.iimg = cs.ictx.createImageData(Wc, Hc);
+      cs.M = new Uint8Array(Wc * Hc); cs.D = new Float32Array(Wc * Hc);
+    }
+    cs.ox = b.x; cs.oy = b.y; cs.rpx = rpx; cs.f = f; cs.DMAX = 64 * f;
+    // textura da terra (pergaminho mais marrom) já na resolução da costa
+    var tc = document.createElement('canvas'); tc.width = Wc; tc.height = Hc;
+    var tcx = tc.getContext('2d');
+    var lp = GDC.paperTexture && GDC.paperTexture.pattern(tcx, '#efcf96', 1, 1 / rpx, -b.x / rpx, -b.y / rpx, function () { if (coastState) coastState.key = ''; terrainKey = ''; requestDraw(); });
+    tcx.fillStyle = lp || '#efcf96'; tcx.fillRect(0, 0, Wc, Hc);
+    cs.tex = tcx.getImageData(0, 0, Wc, Hc).data;
+    // máscara inteira a partir dos traços
+    var mc = cs.mc;
+    mc.setTransform(1, 0, 0, 1, 0, 0); mc.globalCompositeOperation = 'source-over'; mc.globalAlpha = 1; mc.clearRect(0, 0, Wc, Hc);
+    mc.setTransform(1 / rpx, 0, 0, 1 / rpx, -b.x / rpx, -b.y / rpx);
     mc.save(); clipPaper(mc, map);
-    mc.lineCap = 'round'; mc.lineJoin = 'round';
-    map.strokes.forEach(function (st) {
-      var isLand = st.t === 'land', cut = st.t === 'sea' || st.t === 'erase';
-      if (!isLand && !cut) return;
-      mc.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
-      if (st.fill) {
-        var m2 = decodeMask(st.fill);
-        mc.imageSmoothingEnabled = false; mc.drawImage(m2, st.fill.x, st.fill.y, st.fill.w * st.fill.r, st.fill.h * st.fill.r);
-        return;
-      }
-      mc.strokeStyle = '#fff';
-      drawPathPts(mc, st.p, true); if (st.p.length === 2) mc.lineTo(st.p[0] + 0.01, st.p[1]);
-      // borda macia (como o disco macio do Map Scribe): o ruído decide o contorno nessa faixa
-      if (cut) { mc.globalAlpha = 1; mc.lineWidth = st.s; mc.stroke(); }
-      else { mc.globalAlpha = 0.35; mc.lineWidth = st.s * 1.18; mc.stroke(); mc.globalAlpha = 0.6; mc.lineWidth = st.s * 1.04; mc.stroke(); mc.globalAlpha = 1; mc.lineWidth = st.s * 0.88; mc.stroke(); }
-    });
+    map.strokes.forEach(function (st) { if (st.t === 'land' || cutsLand(st)) maskStroke(mc, st); });
     mc.restore();
-    var md = mc.getImageData(0, 0, W2, H2).data, n = W2 * H2;
-    // 2) limiar com ruído → distância com sinal (terra > 0), em unidades do mundo
-    var inn = new Float32Array(n), out = new Float32Array(n), cls = new Uint8Array(n), BIG = 1e12;
-    var ox = v.x - pad * upw, oy = v.y - pad * upw;
-    for (var y = 0, i = 0; y < H2; y++) {
-      var wy = (oy + (y + 0.5) * upw) / f;
-      for (var x = 0; x < W2; x++, i++) {
-        var a = md[i * 4 + 3];
-        var land = a > 0 && a + noiseAt((ox + (x + 0.5) * upw) / f, wy) * 62 > 127;
+    coastState = cs;
+    readMask(cs, 0, 0, Wc, Hc);
+    coastDistance(cs, 0, 0, Wc, Hc);
+    coastShade(cs, 0, 0, Wc, Hc);
+    cs.key = key;
+    if (GDC.ui.atlas) GDC.ui.atlas.lastCoastBuildMs = Math.round(performance.now() - t0); // medição (testes)
+    return cs;
+  }
+  /** Traço na máscara de terra (borda macia, como o disco macio do Map Scribe). */
+  function maskStroke(mc, st) {
+    var cut = cutsLand(st);
+    mc.save();
+    mc.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
+    mc.lineCap = 'round'; mc.lineJoin = 'round';
+    if (st.fill) {
+      var m2 = decodeMask(st.fill);
+      mc.imageSmoothingEnabled = false; mc.drawImage(m2, st.fill.x, st.fill.y, st.fill.w * st.fill.r, st.fill.h * st.fill.r);
+      mc.restore(); return;
+    }
+    mc.strokeStyle = '#fff';
+    drawPathPts(mc, st.p, true); if (st.p.length === 2) mc.lineTo(st.p[0] + 0.01, st.p[1]);
+    if (cut) { mc.lineWidth = st.s; mc.stroke(); }
+    else { mc.globalAlpha = 0.35; mc.lineWidth = st.s * 1.18; mc.stroke(); mc.globalAlpha = 0.6; mc.lineWidth = st.s * 1.04; mc.stroke(); mc.globalAlpha = 1; mc.lineWidth = st.s * 0.88; mc.stroke(); }
+    mc.restore();
+  }
+  function readMask(cs, x0, y0, x1, y1) {
+    var w = x1 - x0, h = y1 - y0; if (w <= 0 || h <= 0) return;
+    var d = cs.mc.getImageData(x0, y0, w, h).data;
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) cs.M[(y + y0) * cs.W + x + x0] = d[(y * w + x) * 4 + 3];
+  }
+  /** Distância com sinal (terra > 0, em unidades do mundo) no retângulo; as classes são lidas DMAX
+   *  além dele (como o Map Scribe), e o resultado passa por um desfoque 3×3. */
+  function coastDistance(cs, x0, y0, x1, y1) {
+    var W = cs.W, H = cs.H, rpx = cs.rpx, f = cs.f, dpx = Math.ceil(cs.DMAX / rpx) + 2;
+    var rx0 = Math.max(0, x0 - dpx), ry0 = Math.max(0, y0 - dpx), rx1 = Math.min(W, x1 + dpx), ry1 = Math.min(H, y1 + dpx);
+    var w = rx1 - rx0, h = ry1 - ry0; if (w <= 0 || h <= 0) return;
+    var n = w * h, inn = new Float32Array(n), out = new Float32Array(n), cls = new Uint8Array(n), BIG = 1e12;
+    for (var y = 0, i = 0; y < h; y++) {
+      var Y = y + ry0, wy = (cs.oy + (Y + 0.5) * rpx) / f;
+      for (var x = 0; x < w; x++, i++) {
+        var X = x + rx0, a = cs.M[Y * W + X];
+        var land = a > 0 && a + noiseAt((cs.ox + (X + 0.5) * rpx) / f, wy) * 62 > 127;
         cls[i] = land ? 1 : 0; inn[i] = land ? BIG : 0; out[i] = land ? 0 : BIG;
       }
     }
-    edt2(inn, W2, H2); edt2(out, W2, H2);
+    edt2(inn, w, h); edt2(out, w, h);
     var sd = new Float32Array(n);
-    for (i = 0; i < n; i++) sd[i] = (cls[i] ? Math.sqrt(inn[i]) - 0.5 : -(Math.sqrt(out[i]) - 0.5)) * upw;
-    // 3) pinta: terra (pergaminho mais marrom + sombra na beira) e tinta/linhas/mar fundo
-    var landC = document.createElement('canvas'); landC.width = w; landC.height = h;
-    var lc = landC.getContext('2d');
-    var lp = GDC.paperTexture && GDC.paperTexture.pattern(lc, '#efcf96', 1, zz, -v.x * zz, -v.y * zz, function () { terrainKey = ''; requestDraw(); });
-    lc.fillStyle = lp || '#efcf96'; lc.fillRect(0, 0, w, h);
-    var limg = lc.getImageData(0, 0, w, h), L = limg.data;
-    var inkC = document.createElement('canvas'); inkC.width = w; inkC.height = h;
-    var ic = inkC.getContext('2d'), iimg = ic.createImageData(w, h), I = iimg.data;
-    // linhas d'água (as "topografias" em volta da costa): mais visíveis e espaçadas que no Map Scribe
+    for (i = 0; i < n; i++) sd[i] = cls[i] ? Math.sqrt(inn[i]) - 0.5 : -(Math.sqrt(out[i]) - 0.5);
+    var wx0 = Math.max(0, x0 - rx0), wy0 = Math.max(0, y0 - ry0), wx1 = Math.min(w, x1 - rx0), wy1 = Math.min(h, y1 - ry0);
+    var DM = cs.DMAX;
+    for (y = wy0; y < wy1; y++) for (x = wx0; x < wx1; x++) {
+      var s = 0, m = 0;
+      for (var bb = Math.max(0, y - 1); bb <= Math.min(h - 1, y + 1); bb++) for (var aa = Math.max(0, x - 1); aa <= Math.min(w - 1, x + 1); aa++) { s += sd[bb * w + aa]; m++; }
+      cs.D[(y + ry0) * W + x + rx0] = Math.max(-DM, Math.min(DM, s / m * rpx));
+    }
+  }
+  /** Pinta terra (textura + sombra na beira) e tinta/linhas/mar fundo no retângulo. */
+  function coastShade(cs, x0, y0, x1, y1) {
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(cs.W, x1); y1 = Math.min(cs.H, y1);
+    if (x1 <= x0 || y1 <= y0) return;
+    var W = cs.W, f = cs.f, rpx = cs.rpx, DMAX = cs.DMAX, L = cs.limg.data, I = cs.iimg.data, T = cs.tex, D = cs.D;
     var LINES = [[9 * f, 0.7], [21 * f, 0.5], [36 * f, 0.33], [54 * f, 0.18]];
-    var lineHalf = Math.max(1.5 * f, 0.9 * upw), shoreW = 16 * f;
-    var landFar = shoreW + 3 * upw, seaFar = DMAX + lineHalf + 3 * upw;
-    var deepFar = [COAST.deep[0], COAST.deep[1], COAST.deep[2], 0.16 * 255];
+    var lineHalf = Math.max(1.5 * f, 0.9 * rpx), shoreW = 16 * f, landFar = shoreW + 3 * rpx, seaFar = DMAX - 0.01;
     var r = 0, gg = 0, bb = 0, al = 0;
     function mix(col, aa) { if (aa <= 0) return; var na = al + aa * (1 - al); r = (r * al * (1 - aa) + col[0] * aa) / na; gg = (gg * al * (1 - aa) + col[1] * aa) / na; bb = (bb * al * (1 - aa) + col[2] * aa) / na; al = na; }
-    for (y = 0; y < h; y++) {
-      var Y = y + pad, wyM = (v.y + (y + 0.5) * upw) / f;
-      for (x = 0; x < w; x++) {
-        var X = x + pad, j = Y * W2 + X, o0 = (y * w + x) * 4, raw = sd[j];
-        // atalhos: miolo da terra e mar longe da costa não precisam do cálculo completo
-        if (raw > landFar) { L[o0 + 3] = 255; continue; }
-        if (raw < -seaFar) { L[o0 + 3] = 0; I[o0] = deepFar[0]; I[o0 + 1] = deepFar[1]; I[o0 + 2] = deepFar[2]; I[o0 + 3] = deepFar[3]; continue; }
-        // desfoque 3×3 da distância (tira os degraus de pixel da linha)
-        var s = 0;
-        for (var dy = -1; dy <= 1; dy++) { var row = j + dy * W2; s += sd[row - 1] + sd[row] + sd[row + 1]; }
-        var d = s / 9, o = (y * w + x) * 4, wxM = (v.x + (x + 0.5) * upw) / f;
-        // terra: alfa pela distância (borda anti-serrilhada) + sombra marrom perto da costa
-        var la = Math.max(0, Math.min(1, d / upw + 0.5));
+    for (var y = y0; y < y1; y++) {
+      var wyM = (cs.oy + (y + 0.5) * rpx) / f;
+      for (var x = x0; x < x1; x++) {
+        var i = y * W + x, o = i * 4, d = D[i];
+        L[o] = T[o]; L[o + 1] = T[o + 1]; L[o + 2] = T[o + 2];
+        if (d > landFar) { L[o + 3] = 255; I[o + 3] = 0; continue; }
+        if (d <= -seaFar) { L[o + 3] = 0; I[o] = COAST.deep[0]; I[o + 1] = COAST.deep[1]; I[o + 2] = COAST.deep[2]; I[o + 3] = 0.16 * 255; continue; }
+        var la = Math.max(0, Math.min(1, d / rpx + 0.5));
         if (la > 0 && d < shoreW) {
           var q2 = 1 - Math.max(0, d) / shoreW, sa = q2 * q2 * 0.5;
           L[o] += (L[o] * COAST.shore[0] - L[o]) * sa; L[o + 1] += (L[o + 1] * COAST.shore[1] - L[o + 1]) * sa; L[o + 2] += (L[o + 2] * COAST.shore[2] - L[o + 2]) * sa;
         }
         L[o + 3] = la * 255;
-        // mar: escurece com a distância + linhas d'água interrompidas; tinta da costa dos dois lados
         r = 0; gg = 0; bb = 0; al = 0;
+        var wxM = (cs.ox + (x + 0.5) * rpx) / f;
         if (d < 0) {
           var cdist = Math.min(1, -d / DMAX), fd = 1 - (1 - cdist) * (1 - cdist);
           mix(COAST.deep, fd * 0.16);
@@ -883,14 +901,107 @@
             mix(COAST.line, (1 - e / lineHalf) * LINES[li][1] * Math.min(1, Math.max(0, broken * 3 + 1.1)));
           }
         }
-        var ed = Math.abs(d), wob = ed < 2.2 * f + upw ? Math.max((1.25 + noiseAt(wxM + 900, wyM + 120) * 0.75) * f, 1.1 * upw) : 0;
-        if (ed < wob) mix(COAST.ink, Math.min(1, (wob - ed) / upw)); // 1 px de suavização em qualquer zoom
+        var ed = Math.abs(d), wob = ed < 2.2 * f + rpx ? Math.max((1.25 + noiseAt(wxM + 900, wyM + 120) * 0.75) * f, 1.1 * rpx) : 0;
+        if (ed < wob) mix(COAST.ink, Math.min(1, (wob - ed) / rpx));
         I[o] = r; I[o + 1] = gg; I[o + 2] = bb; I[o + 3] = al * 255;
       }
     }
-    lc.putImageData(limg, 0, 0); ic.putImageData(iimg, 0, 0);
-    if (GDC.ui.atlas) GDC.ui.atlas.lastCoastMs = Math.round(performance.now() - t0); // medição (testes)
-    return { land: landC, ink: inkC };
+    cs.lctx.putImageData(cs.limg, 0, 0, x0, y0, x1 - x0, y1 - y0);
+    cs.ictx.putImageData(cs.iimg, 0, 0, x0, y0, x1 - x0, y1 - y0);
+  }
+  /** Trecho novo de Terra/Mar/borracha: entra na máscara e marca o retângulo pra refazer no próximo
+   *  quadro (vários trechos no mesmo quadro viram um retângulo só). */
+  var coastDirty = null, coastRaf = 0;
+  function coastAddSegment(map, seg) {
+    var cs = ensureCoast(map);
+    cs.mc.setTransform(1 / cs.rpx, 0, 0, 1 / cs.rpx, -cs.ox / cs.rpx, -cs.oy / cs.rpx);
+    cs.mc.save(); clipPaper(cs.mc, map); maskStroke(cs.mc, seg); cs.mc.restore();
+    var r = seg.s * 0.6 + 2 * cs.rpx, xs = [], ys = [];
+    for (var i = 0; i < seg.p.length; i += 2) { xs.push(seg.p[i]); ys.push(seg.p[i + 1]); }
+    var rect = [Math.floor((Math.min.apply(null, xs) - r - cs.ox) / cs.rpx), Math.floor((Math.min.apply(null, ys) - r - cs.oy) / cs.rpx),
+      Math.ceil((Math.max.apply(null, xs) + r - cs.ox) / cs.rpx) + 1, Math.ceil((Math.max.apply(null, ys) + r - cs.oy) / cs.rpx) + 1];
+    coastDirty = coastDirty ? [Math.min(coastDirty[0], rect[0]), Math.min(coastDirty[1], rect[1]), Math.max(coastDirty[2], rect[2]), Math.max(coastDirty[3], rect[3])] : rect;
+    if (!coastRaf) coastRaf = requestAnimationFrame(function () { coastRaf = 0; flushCoast(map); });
+  }
+  function flushCoast(map) {
+    processCoastDirty(map);
+    if (terrainCache && canvas && coastState && coastState.mapId === map.id) composeChart(terrainCache, map, view, terrainCache.width / (canvas.width / dpr));
+    requestDraw();
+  }
+  function processCoastDirty(map) {
+    var cs = coastState, rc = coastDirty; coastDirty = null;
+    if (coastRaf) { cancelAnimationFrame(coastRaf); coastRaf = 0; }
+    if (!cs || !rc || cs.mapId !== map.id) return;
+    var t0 = performance.now();
+    var x0 = Math.max(0, rc[0]), y0 = Math.max(0, rc[1]), x1 = Math.min(cs.W, rc[2]), y1 = Math.min(cs.H, rc[3]);
+    var dpx = Math.ceil(cs.DMAX / cs.rpx) + 2;
+    readMask(cs, x0, y0, x1, y1);
+    coastDistance(cs, x0 - dpx, y0 - dpx, x1 + dpx, y1 + dpx);
+    coastShade(cs, x0 - dpx, y0 - dpx, x1 + dpx, y1 + dpx);
+    cs.key = coastKey(map);
+    if (GDC.ui.atlas) { var ms = performance.now() - t0, A = GDC.ui.atlas; A.coastSegMs = (A.coastSegMs || []).concat([Math.round(ms)]).slice(-200); } // medição (testes)
+  }
+
+  // Camadas de tela da Carta (dependem da vista): tingimentos (sem recorte) e os outros traços.
+  var chartMid = null; // { key, tint, other }
+  function midKey(map, v, w, h) {
+    var n = 0; map.strokes.forEach(function (st) { if (st.t !== 'land' && st.t !== 'sea') n += st.p ? st.p.length : 1; });
+    return [map.id, v.x.toFixed(2), v.y.toFixed(2), v.z.toFixed(5), w, h, map.strokes.length, n, map._sv || 0].join('|');
+  }
+  function buildChartMid(map, v, W, H, tw, th) {
+    var key = midKey(map, v, tw, th);
+    if (chartMid && chartMid.key === key) return;
+    var mk = function () { var cv = document.createElement('canvas'); cv.width = tw; cv.height = th; return cv; };
+    var cm = chartMid && chartMid.tint.width === tw && chartMid.tint.height === th ? chartMid : { tint: mk(), other: mk() };
+    var k = tw / W, z = v.z * k;
+    [cm.tint, cm.other].forEach(function (cv) { var cc = cv.getContext('2d'); cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, tw, th); cc.setTransform(z, 0, 0, z, -v.x * z, -v.y * z); });
+    var tc = cm.tint.getContext('2d'), oc = cm.other.getContext('2d');
+    oc.save(); clipPaper(oc, map);
+    map.strokes.forEach(function (st) {
+      if (st.t === 'land') return;
+      if (isTint(st.t)) { paintTintStroke(tc, st, st.p); return; }
+      paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z);
+    });
+    oc.restore();
+    cm.key = key; chartMid = cm;
+  }
+  /** Junta tudo no alvo: terra, tingimentos recortados pela terra, outros traços, tinta da costa. */
+  var tintTmp = null;
+  function composeChart(target, map, v, k) {
+    var cs = ensureCoast(map), c = target.getContext('2d'), z = v.z * k;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, target.width, target.height);
+    c.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in c) c.imageSmoothingQuality = 'high';
+    c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
+    c.drawImage(cs.landC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (chartMid && chartMid.tint.width === target.width && chartMid.tint.height === target.height) {
+      if (!tintTmp) tintTmp = document.createElement('canvas');
+      if (tintTmp.width !== target.width || tintTmp.height !== target.height) { tintTmp.width = target.width; tintTmp.height = target.height; }
+      var tt = tintTmp.getContext('2d');
+      tt.setTransform(1, 0, 0, 1, 0, 0); tt.globalCompositeOperation = 'source-over'; tt.clearRect(0, 0, target.width, target.height);
+      tt.drawImage(chartMid.tint, 0, 0);
+      tt.globalCompositeOperation = 'destination-in'; tt.imageSmoothingEnabled = true;
+      tt.setTransform(z, 0, 0, z, -v.x * z, -v.y * z); tt.drawImage(cs.landC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
+      tt.setTransform(1, 0, 0, 1, 0, 0); tt.globalCompositeOperation = 'source-over';
+      c.drawImage(tintTmp, 0, 0);
+      c.drawImage(chartMid.other, 0, 0);
+    }
+    c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
+    c.drawImage(cs.inkC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  /** Tingimento de aquarela (pergaminho tingido) — `pts` pode ser só o trecho novo. */
+  function paintTintStroke(c, st, pts) {
+    var t = terrainInfo(st.t), pat = patternFor(c, t.id);
+    if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([1, 0, 0, 1, 0, 0]));
+    var o = st.o > 0 && st.o < 1 ? st.o : 1;
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = pat || t.base;
+    drawPathPts(c, pts, true); if (pts.length === 2) c.lineTo(pts[0] + 0.01, pts[1]);
+    c.globalAlpha = 0.14 * o; c.lineWidth = st.s * 1.5; c.stroke();
+    c.globalAlpha = 0.2 * o; c.lineWidth = st.s * 1.2; c.stroke();
+    c.globalAlpha = 0.26 * o; c.lineWidth = st.s * 0.85; c.stroke();
+    c.restore();
   }
 
   /** Pinta as peças dos hexágonos VISÍVEIS (ctx já em coordenadas de mundo). `zz` = px por unidade. */
@@ -1533,7 +1644,7 @@
       var st = { id: mid('st'), t: tool === 'eraser' ? 'erase' : (tool === 'decal' ? ui.decal : ui.terrain), s: ui.brush, p: [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10] };
       if (ui.opacity < 1) st.o = ui.opacity;
       map.strokes.push(st);
-      draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, live: st.o < 1 };
+      draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, live: st.o < 1 && !chartMode(map) };
       if (draft.live) startLiveLayer();
       paintIncremental(map, st, st.p.length - 2);
       return;
@@ -1598,6 +1709,27 @@
     var c = terrainCache.getContext('2d'), k = terrainCache.width / W;
     c.setTransform(view.z * k, 0, 0, view.z * k, -view.x * view.z * k, -view.y * view.z * k);
     var live = draft && draft.st === st && draft.live;
+    if (chartMode(map) && !isDecal(st)) {
+      // Carta: Terra/Mar/borracha vão pra costa (refeita só em volta do pincel, uma vez por quadro);
+      // tingimentos e outros traços vão pra camada deles e tudo é recomposto recortado pela terra
+      var seg2 = { t: st.t, s: st.s, p: st.p.slice(Math.max(0, from - 2)) };
+      buildChartMid(map, view, W, H, terrainCache.width, terrainCache.height);
+      var z2 = view.z * k, setT = function (cc) { cc.setTransform(z2, 0, 0, z2, -view.x * z2, -view.y * z2); };
+      if (st.t === 'land' || cutsLand(st)) {
+        if (cutsLand(st)) { var oc2 = chartMid.other.getContext('2d'); setT(oc2); paintRaw(oc2, { t: 'erase', s: st.s, p: seg2.p }, z2); oc2.setTransform(1, 0, 0, 1, 0, 0); }
+        chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
+        coastAddSegment(map, seg2);
+        return;
+      }
+      var lay = isTint(st.t) ? chartMid.tint : chartMid.other, lc2 = lay.getContext('2d');
+      setT(lc2);
+      if (isTint(st.t)) paintTintStroke(lc2, st, seg2.p); else { lc2.save(); clipPaper(lc2, map); paintStroke(lc2, seg2, z2); lc2.restore(); }
+      lc2.setTransform(1, 0, 0, 1, 0, 0);
+      chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
+      composeChart(terrainCache, map, view, k);
+      requestDraw();
+      return;
+    }
     if (live) { c = liveLayer.getContext('2d'); c.setTransform(view.z * k, 0, 0, view.z * k, -view.x * view.z * k, -view.y * view.z * k); }
     c.save(); clipPaper(c, map);
     if (isDecal(st)) {

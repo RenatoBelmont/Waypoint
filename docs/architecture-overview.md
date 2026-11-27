@@ -252,15 +252,19 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
 - **Carta: mar e terra** (estilo `chart`, padrão de mapa de mundo novo; referência: Map Scribe, de
   Antahonist, cujo `map.js` foi estudado). Terrenos `land` (Terra), `sea` (Mar) e `meadow` (Campo) são o
   pergaminho tingido (`paper: true` em TERRAINS; padrão 1 px = 1 unidade, sem a 2ª passada anti-repetição).
-  Com algum traço `land`, `renderTerrainLayer` usa `renderCoast`: máscara (land − sea/borracha, na ordem,
-  borda macia) → limiar com ruído (contorno à mão) → distância euclidiana exata (Felzenszwalb, `edt2`)
-  com desfoque 3×3 → terra (pergaminho `#efcf96` + sombra marrom na beira), mar mais fundo longe da
-  costa, 4 linhas d'água interrompidas e tinta da costa. Distâncias em unidades do mundo × f (lado maior
-  / 1600), então a costa é igual em qualquer zoom e no export. Raster limitado (~0,7 Mpx na tela, 4 Mpx
-  no export) e ampliado; atalhos pro miolo da terra e mar longe (~60–80 ms numa vista de 840×620).
-  Ordem: terra → Campo (recortado pela terra, aquarela de alfa 0,05–0,09 e borda larga) → outros
-  traços (Mar recorta como borracha) → tinta/linhas. Durante o traço a costa ainda não aparece; ela se
-  desenha ao soltar. A grade da superfície agora é desenhada por cima do terreno. `DATA_REVISION` 4.
+  Todos os terrenos de cor (Areia, Rocha...) também são pergaminho tingido (os desenhos procedurais saíram);
+  os 88 do pacote continuam. Modo Carta (`chartMode`: estilo chart ou algum traço `land`): a costa vive
+  numa IMAGEM FIXA DO MAPA (`coastState`, ~1,5 Mpx, `rpx` unidades/px) como no Map Scribe — máscara
+  (land − sea/borracha, borda macia) → limiar com ruído → distância euclidiana exata (Felzenszwalb,
+  `edt2`, classes lidas DMAX além do retângulo) com desfoque 3×3 → terra (pergaminho `#efcf96` + sombra
+  na beira), mar mais fundo, 4 linhas d'água interrompidas e tinta. Construída 1× (~200–250 ms, ao abrir
+  ou desfazer: `coastKey` muda); arrastar/zoom só reposiciona (nada de recálculo); cada trecho de pincel
+  Terra/Mar/borracha refaz só o retângulo em volta (`coastAddSegment` → 1×/quadro, ~10–20 ms), então a
+  topografia aparece enquanto se pinta. Camadas de tela em cache (`chartMid`: tingimentos sem recorte e
+  outros traços); `composeChart` junta terra → tingimentos recortados pela terra (também ao vivo) →
+  outros → tinta. Tingimento = pergaminho tingido com alfa 0,14/0,2/0,26 e borda larga (`paintTintStroke`).
+  Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 4. Export PNG: a imagem da
+  costa é ampliada (fica um pouco macia em 8K).
 - Grade cartesiana (`GDC.paperTexture.drawGrid`): na superfície, por baixo do conteúdo, linhas finas a
   cada unidade e fortes a cada 5, presas à origem do mundo; adapta ao zoom (fina < 10 px → unidade ×5;
   ≥ 250 px → ÷5, até `minUnit`) e cobre só o retângulo do mapa visível. Unidade: Mundo = quadrante/5
