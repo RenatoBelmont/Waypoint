@@ -2097,7 +2097,7 @@
       // as camadas da Carta estavam em dia sem o traço novo (ainda vazio): só a chave muda — antes o 1º
       // trecho refazia todas as camadas (~0,5 s em mapa cheio)
       if (midOk0) chartMid.key = midKey(map, view, tw0, th0);
-      draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, lt: lt, live: !tintLive && st.o < 1 && !chartMode(map) };
+      draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, lt: lt, midSync: !!midOk0, live: !tintLive && st.o < 1 && !chartMode(map) };
       if (draft.live) startLiveLayer();
       paintIncremental(map, st, st.p.length - 2);
       return;
@@ -2185,7 +2185,14 @@
       // Carta: Terra/Mar/borracha vão pra costa (refeita só em volta do pincel, uma vez por quadro);
       // tingimentos e outros traços vão pra camada deles e tudo é recomposto recortado pela terra
       var seg2 = { t: st.t, s: st.s, p: st.p.slice(Math.max(0, from - 2)) };
-      buildChartMid(map, view, W, H, terrainCache.width, terrainCache.height);
+      // Durante o traço as camadas já estão em dia (o próprio trecho é pintado nelas logo abaixo): não
+      // conferir a chave aqui — ela conta os pontos do traço e mudava a cada trecho, e a borracha (e os
+      // pincéis do pacote) refaziam TODAS as camadas por quadro (~230 ms em mapa cheio)
+      var cur = draft && draft.st === st;
+      if (!(cur && draft.midSync && chartMid && chartMid.tint.width === terrainCache.width && chartMid.tint.height === terrainCache.height)) {
+        buildChartMid(map, view, W, H, terrainCache.width, terrainCache.height);
+        if (cur) draft.midSync = true;
+      }
       var z2 = view.z * k, setT = function (cc) { cc.setTransform(z2, 0, 0, z2, -view.x * z2, -view.y * z2); };
       if (st.t === 'land' || cutsLand(st)) {
         var tl2 = chartMid.tint.getContext('2d'); setT(tl2); eraseTint(tl2, st.s, seg2.p); tl2.setTransform(1, 0, 0, 1, 0, 0);
