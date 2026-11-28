@@ -1808,9 +1808,14 @@
     if (n < 2) return null;
     var R = rng(hashStr(pa.id)), L = (n - 1) * step, items = [], last = {};
     function at(s) {
-      var i = Math.max(0, Math.min(n - 1, Math.round(s / step))), a = c[Math.max(0, i - 2)], b = c[Math.min(n - 1, i + 2)];
+      // tangente numa janela larga (~±40 unidades) pra rotação não tremer nas curvas
+      var i = Math.max(0, Math.min(n - 1, Math.round(s / step))), a = c[Math.max(0, i - 10)], b = c[Math.min(n - 1, i + 10)];
       var tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
-      return { x: c[i][0], y: c[i][1], tx: tx / tl, ty: ty / tl };
+      tx /= tl; ty /= tl;
+      // inclinação da peça: segue a direção do traço, mas só em parte e com teto (a arte é vista de
+      // lado/3-4; girar demais deitaria as montanhas). Direção normalizada pra apontar pra direita.
+      var ang = Math.atan2(tx < 0 ? -ty : ty, Math.abs(tx)), rot = Math.max(-.5, Math.min(.5, ang * .65));
+      return { x: c[i][0], y: c[i][1], tx: tx, ty: ty, ang: ang, rot: rot };
     }
     function pick(cat) {
       var arr = M[cat] || M.tip, j = Math.floor(R() * arr.length);
@@ -1820,7 +1825,7 @@
     function prof(s) { return L < 200 ? 1 : .72 + .28 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, s / L))), .6); }
     function put(cat, s, off, mul) {
       var pc = pick(cat), q = at(s), sc = RANGE_PX * mul * (.88 + R() * .24) * prof(s);
-      var it = { id: pc[0], w: pc[1] * sc, h: pc[2] * sc, x: q.x - q.ty * off + (R() - .5) * 6, y: q.y + q.tx * off + (R() - .5) * 6 };
+      var it = { id: pc[0], w: pc[1] * sc, h: pc[2] * sc, x: q.x - q.ty * off + (R() - .5) * 6, y: q.y + q.tx * off + (R() - .5) * 6, rot: q.rot + (R() - .5) * .08 };
       items.push(it); return { it: it, q: q };
     }
     // espinha
@@ -1829,22 +1834,23 @@
     while (s < L - 30) {
       var e = s / L, cat = (e < .1 || e > .9) ? 'fill' : (R() < .15 ? 'alt' : 'main');
       var r0 = put(cat, s, 0, cat === 'main' ? 1 : .95), q = r0.q;
-      s += Math.max(14, Math.abs(q.tx) * r0.it.w * .5 + Math.abs(q.ty) * r0.it.h * .55);
+      var da = q.ang - q.rot; // o que sobra da direção depois de inclinar a peça: no eixo dela, encosta pela largura; fora dele, pela altura
+      s += Math.max(14, Math.abs(Math.cos(da)) * r0.it.w * .48 + Math.abs(Math.sin(da)) * r0.it.h * .5);
     }
     if (L > 60) put(M.fim ? 'fim' : 'tip', L, 0, .9);
     // flancos e pé
     var mainW = 360 * RANGE_PX;
     for (s = mainW * .3; s < L - mainW * .2; s += mainW * (.35 + R() * .25)) {
       [-1, 1].forEach(function (side) {
-        if (R() < .7) put('fill', s + (R() - .5) * 30, side * mainW * (.24 + R() * .14), .8);
+        if (R() < .85) put('fill', s + (R() - .5) * 30, side * mainW * (.2 + R() * .12), .8);
         if (R() < .22) put('det', s + (R() - .5) * 40, side * mainW * (.42 + R() * .12), .8);
       });
     }
     items.sort(function (a, b) { return a.y - b.y; });
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     items.forEach(function (it) {
-      x0 = Math.min(x0, it.x - it.w / 2); x1 = Math.max(x1, it.x + it.w / 2);
-      y0 = Math.min(y0, it.y - it.h * .86); y1 = Math.max(y1, it.y + it.h * .14);
+      var rr = Math.hypot(it.w / 2, it.h * .86); // raio que cobre a peça em qualquer inclinação
+      x0 = Math.min(x0, it.x - rr); x1 = Math.max(x1, it.x + rr); y0 = Math.min(y0, it.y - rr); y1 = Math.max(y1, it.y + rr);
     });
     return { set: set, items: items, bx: x0 - 4, by: y0 - 4, bw: x1 - x0 + 8, bh: y1 - y0 + 8 };
   }
@@ -1856,7 +1862,8 @@
     g.items.forEach(function (it) {
       var im = rangeImg(g.set, it.id);
       if (!im) { all = false; return; }
-      c.drawImage(im, it.x - it.w / 2, it.y - it.h * .86, it.w, it.h); // base da peça (86% da altura) sobre o caminho
+      // base da peça (86% da altura) sobre o caminho, inclinada junto com o traço
+      c.save(); c.translate(it.x, it.y); c.rotate(it.rot); c.drawImage(im, -it.w / 2, -it.h * .86, it.w, it.h); c.restore();
     });
     cv.complete = all;
     return cv;
