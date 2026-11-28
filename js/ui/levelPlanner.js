@@ -1002,7 +1002,7 @@
     var right = e.button === 2;
     if (e.button === 1 || tool === 'pan') {
       drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ponteiro já solto */ }
       setCursor();
       return;
     }
@@ -1017,7 +1017,7 @@
       refreshPanels();
       if (hit) {
         drag = { kind: 'move', hit: hit, start: p, before: snapshot(map), orig: JSON.parse(JSON.stringify(hit.obj)), moved: false };
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ponteiro já solto */ }
       }
       requestDraw();
       return;
@@ -1113,7 +1113,7 @@
       if (ta) ta.focus();
       return;
     }
-    if (drag) canvas.setPointerCapture(e.pointerId);
+    if (drag) try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ponteiro já solto */ }
     requestDraw();
   }
 
@@ -1826,6 +1826,8 @@
     if (GDC.stylus) GDC.stylus.attachCanvas(canvas, {
       panBy: function (dx, dy) { view.ox -= dx / view.z; view.oy -= dy / view.z; requestDraw(); },
       zoomBy: function (mx, my, f) { zoomAt(mx, my, view.z * f); },
+      fingerTool: function () { return ui.tool === 'select'; }, // com a seta, o dedo seleciona/move
+      undo: function () { undo(); }, redo: function () { redo(); }, // toque com 2 dedos / 3 dedos
     });
     canvas.addEventListener('pointerleave', function () { hover = null; requestDraw(); });
     canvas.addEventListener('wheel', onWheel, { passive: false });

@@ -218,24 +218,15 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
 
 ## Mapas: pacote de terreno (arte do Renato)
 
-- `js/terrainPack.js` (`GDC.TERRAIN_PACK`, ~1,7 MB): 88 texturas (256 px, emendadas pra repetir) em 8
-  categorias e 92 pincéis recortados com alfa (manchas, copas de árvore, cristas "line", margens
-  "edge", espalhados). Tudo em data: URI WebP — imagem de arquivo (file://) suja o canvas e quebraria
-  o export PNG. Gerado por `tools/build_pack.py` (+ `seamless.py`, `cut_brushes.py`) a partir dos
-  atlas; refazer o arquivo, não editar à mão.
-- Ids: textura `px-<cat>-<n>` (vale onde vale um terreno procedural: pincel, balde, peça hexagonal —
-  `terrainInfo`/`isTerrainId`); pincel `bk-<linha>-<col>` (ferramenta "Pincel de carimbo", tecla D, e
-  carimbo com `k` = id). Carimbos ao longo do traço são determinísticos (semente = id do traço);
-  cristas/margens giram com a direção do traço (`angle` = orientação natural da imagem).
+- **Removido na v3.10.0** (pedido do Renato: ficar só com os padrões do app): os pacotes `js/terrainPack.js`
+  (88 texturas `px-*`, 92 pincéis `bk-*`), `js/stampPack.js` (objetos `ob-*`) e a ferramenta "Pincel de
+  carimbo". `normalizeAtlasMap` tira dos mapas os traços e carimbos com esses ids. O código de pacote em
+  atlas.js (`PACK`, `PACK_TEX`, `PACK_BR`, `isDecal`) segue com listas vazias; os geradores continuam em
+  `tools/` (`build_pack.py`, `build_stamps.py`) caso um pacote volte.
 - Opacidade: `o` em traços (pincel, carimbo de pincel, balde, borracha) e carimbos. Traço com o<1 é
   desenhado inteiro numa camada e composto de uma vez (senão escurece onde se sobrepõe); ao vivo, idem
   (`liveLayer`). Balde: raster de classes codificado em R e G (até 144 terrenos) e pincéis de carimbo
   contam como limite.
-- Carimbos de objetos em categorias próprias: `js/stampPack.js` (`GDC.STAMP_PACK`, ids `ob-<cat>-<n>`,
-  kind 'object'), gerado por `tools/build_stamps.py saida.js "Categoria" pasta [...]` (recorta pela
-  transparência, ≤512 px, WebP). Entram em `PACK_BR` (mesmo desenho/giro/escala/opacidade dos carimbos
-  do pacote), aparecem primeiro na biblioteca do Carimbo e NÃO no Pincel de carimbo. 1ª categoria:
-  "Sci-fi e ruínas" (17 objetos do Renato, vista 3/4).
 - `DATA_REVISION` = 2 por causa disso.
 - Desempenho (Renato usa um notebook modesto no trabalho): NÃO repintar todos os traços a cada quadro.
   Arrastar/zoom reaproveita o bitmap do terreno deslocado/escalado (`terrainXform`) e repinta só 140 ms
@@ -276,7 +267,7 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   `chartMid.tint`. Pontos do mouse/Pencil via `getCoalescedEvents`, pintura 1×/quadro
   (`flushStrokePaint`). Reconstrução das camadas (zoom, desfazer) em etapas de ≤6 ms por quadro
   (`midJobStep`, canvases reserva trocados no fim) mostrando a imagem anterior; soltar Terra/Mar/
-  borracha não refaz as camadas. Terra, Mar e borracha apagam as aquarelas de baixo com borda macia (`eraseTint`, discos gaussianos): textura pintada no mar não reaparece quando a terra chega, e Terra sobre um bioma volta ao chão padrão (é o jeito de apagar texturas). Campo usa a textura `assets/aquarela/meadow.webp`. Ondas do mar aberto (`waveAt`): tracinhos "~" finos e espaçados na tinta da costa, além da última linha d'água. Desempenho (auditoria v3.9.1): `coastAddSegment` usa a costa atual e atualiza a chave na hora (antes, a chave mudava a cada trecho e a costa do mapa inteiro era refeita por quadro); ao começar um traço que não é aquarela, as camadas da Carta só trocam de chave, e durante o traço (`draft.midSync`) a chave não é conferida a cada trecho (contava os pontos da borracha e dos pincéis do pacote e refazia todas as camadas por quadro); `flushCoast` recompõe só o retângulo refeito (`composeChart` com `clip`); `coastDistance` reaproveita buffers; a exportação PNG guarda e devolve as camadas da tela e solta os buffers grandes; na reconstrução, Terra/Mar/borracha só apagam aquarelas se já houver alguma antes; traços limitados a 4000 pontos, como no salvamento. Balde de Terra/Mar: apaga por baixo com a máscara do balde (`eraseFill`; antes virava "material erase" → Areia) e, na Carta, considera só a forma da terra (`computeFill` coastOnly). Memória de canvas (teto do Safari no iPad): sem par reserva das camadas, buffers do traço ao vivo soltos ao terminar, buffers da exportação soltos, cache de máscaras 40 MB em tela de toque. Barra de opções: controles extras (opacidade, força, textura, giro) atrás de um ">" (`ui.moreOpts`, lembrado em `gdc:atlasMoreOpts`). Medições pros
+  borracha não refaz as camadas. Terra, Mar e borracha apagam as aquarelas de baixo com borda macia (`eraseTint`, discos gaussianos): textura pintada no mar não reaparece quando a terra chega, e Terra sobre um bioma volta ao chão padrão (é o jeito de apagar texturas). Campo usa a textura `assets/aquarela/meadow.webp`. Ondas do mar aberto (`waveAt`): tracinhos "~" finos e espaçados na tinta da costa, além da última linha d'água. Desempenho (auditoria v3.9.1): `coastAddSegment` usa a costa atual e atualiza a chave na hora (antes, a chave mudava a cada trecho e a costa do mapa inteiro era refeita por quadro); ao começar um traço que não é aquarela, as camadas da Carta só trocam de chave, e durante o traço (`draft.midSync`) a chave não é conferida a cada trecho (contava os pontos da borracha e dos pincéis do pacote e refazia todas as camadas por quadro); `flushCoast` recompõe só o retângulo refeito (`composeChart` com `clip`); `coastDistance` reaproveita buffers; a exportação PNG guarda e devolve as camadas da tela e solta os buffers grandes; na reconstrução, Terra/Mar/borracha só apagam aquarelas se já houver alguma antes; traços limitados a 4000 pontos, como no salvamento. Balde de Terra/Mar: apaga por baixo com a máscara do balde (`eraseFill`; antes virava "material erase" → Areia) e, na Carta, considera só a forma da terra (`computeFill` coastOnly). Máscara pronta de cada traço é gravada em blocos com putImageData direto no destino (`wcShapeData`): no Safari do iPad, reaproveitar um canvas de rascunho em vários drawImage seguidos fazia pinceladas longas saírem em retângulos fora de lugar. iPad (v3.10): sem zoom da página (viewport + `touch-action: pan-x pan-y` + gesturestart barrado em stylus.js); `GDC.stylus.attachCanvas` aceita `fingerTool()` (com a seta, o dedo seleciona/move), `undo()`/`redo()` (toque rápido com 2 dedos desfaz, 3 refaz); caminho desenhado com a Pencil continua na ferramenta Caminho. Memória de canvas (teto do Safari no iPad): sem par reserva das camadas, buffers do traço ao vivo soltos ao terminar, buffers da exportação soltos, cache de máscaras 40 MB em tela de toque. Barra de opções: controles extras (opacidade, força, textura, giro) atrás de um ">" (`ui.moreOpts`, lembrado em `gdc:atlasMoreOpts`). Medições pros
   testes em `GDC.ui.atlas`: `paintMs`, `lastTerrainMs`, `lastCoastBuildMs`, `coastSegMs`. Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 6 (rev. 5 `st.f`, rev. 6 `st.ts`; `normalizeAtlasMap` guarda os dois). Exemplo "Mapa de mundo" (`buildWorldExample`) no estilo Carta: continente por anéis de Terra num contorno irregular, lago/baía/enseada de Mar, biomas em aquarela, os 4 tipos de caminho. Export PNG: a imagem da
   costa é ampliada (fica um pouco macia em 8K).
 - Caminhos do Atlas no estilo do Map Scribe (`strokePathKind`): Rio (azul com contorno escuro), Estrada

@@ -15,7 +15,7 @@
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.9.4';
+  var APP_VERSION = '3.10.0';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
@@ -1057,8 +1057,11 @@
     m.compass = { on: c.on !== false, x: aNum(c.x, -40000, 40000, kind === 'radial' ? 0 : m.width - 220), y: aNum(c.y, -40000, 40000, kind === 'radial' ? 0 : 220), size: aNum(c.size, 20, 2000, 140) };
     var g = raw.grid || {};
     m.grid = { on: g.on !== undefined ? !!g.on : kind === 'world', cell: aNum(g.cell, 10, 5000, 200), labels: g.labels !== false, shape: g.shape === 'hex' ? 'hex' : 'square' };
+    // Pacotes de texturas (px-), pincéis (bk-) e objetos (ob-) foram removidos do app: os traços e
+    // carimbos que os usavam saem do mapa (antes caíam em Areia / no ícone genérico).
+    var PACK_ID = /^(px|bk|ob)-/;
     m.strokes = (Array.isArray(raw.strokes) ? raw.strokes : []).slice(0, ATLAS_MAX.strokes).map(function (st) {
-      if (!st || typeof st !== 'object') return null;
+      if (!st || typeof st !== 'object' || PACK_ID.test(String(st.t))) return null;
       var pts = aPts(st.p, ATLAS_MAX.points);
       if (pts.length < 2) return null;
       var out = { id: aId(st.id, 'st'), t: aStr(st.t, 30) || 'sand', s: aNum(st.s, 1, 2000, 60), p: pts };
@@ -1075,7 +1078,7 @@
       return out;
     }).filter(Boolean);
     m.stamps = (Array.isArray(raw.stamps) ? raw.stamps : []).slice(0, ATLAS_MAX.items).map(function (st) {
-      if (!st || typeof st !== 'object') return null;
+      if (!st || typeof st !== 'object' || PACK_ID.test(String(st.k))) return null;
       return { id: aId(st.id, 'sp'), k: aStr(st.k, 30) || 'mountain', x: aNum(st.x, -40000, 80000, 0), y: aNum(st.y, -40000, 80000, 0),
         s: aNum(st.s, 0.1, 50, 1), r: aNum(st.r, -360, 360, 0), c: aColor(st.c),
         imageId: typeof st.imageId === 'string' && st.imageId ? st.imageId : null,

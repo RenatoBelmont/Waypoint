@@ -39,7 +39,9 @@
   var TERRAIN_BY_ID = {};
   TERRAINS.forEach(function (t) { TERRAIN_BY_ID[t.id] = t; });
 
-  // ---------- Pacote de terreno (js/terrainPack.js): texturas de imagem + pincéis de carimbo ----------
+  // ---------- Pacote de terreno: REMOVIDO (v3.10). Os pacotes de texturas/pincéis/objetos (js/terrainPack.js,
+  // js/stampPack.js, ~3 MB) saíram do app; o código abaixo segue com listas vazias (normalizeAtlasMap
+  // tira dos mapas os traços e carimbos que os usavam). ----------
   // Texturas "px-*" pintam como as procedurais (padrão preso ao mundo); pincéis "bk-*" carimbam a
   // imagem ao longo do traço. Tudo em data: URI — imagem de arquivo local (file://) "suja" o canvas e
   // impediria o export em PNG.
@@ -75,7 +77,7 @@
     if (TERRAIN_BY_ID[tid]) return TERRAIN_BY_ID[tid];
     var p = PACK_TEX[tid];
     if (p) return { id: p.id, label: p.name, base: p.avg || '#888888', pack: true };
-    return TERRAIN_BY_ID.sand;
+    return TERRAIN_BY_ID.sand; // id desconhecido (não deve acontecer: normalizeAtlasMap filtra)
   }
   function isTerrainId(tid) { return !!(TERRAIN_BY_ID[tid] || PACK_TEX[tid]); }
   function terrainThumb(tid) {
@@ -164,7 +166,7 @@
   TOOLS.decal = { label: 'Pincel de carimbo', icon: 'spray-can', key: 'd', hint: 'Arraste pra carimbar a imagem ao longo do traço · cristas e margens seguem a direção em que você desenha' };
   TOOLS.tile = { label: 'Pintar peça', icon: 'paintbrush', key: 'b', hint: 'Clique ou arraste pra pintar hexágonos com a peça escolhida · ajuste o raio na barra' };
   TOOLS.fill = { label: 'Balde', icon: 'paint-bucket', key: 'g', hint: 'Preenche a área contígua de hexágonos iguais com a peça escolhida' };
-  var TOOL_ORDER = ['select', 'pan', 'brush', 'decal', 'fill', 'eraser', 'stamp', 'text', 'region', 'path'];
+  var TOOL_ORDER = ['select', 'pan', 'brush', 'fill', 'eraser', 'stamp', 'text', 'region', 'path'];
   var HEX_TOOL_ORDER = ['select', 'pan', 'tile', 'fill', 'eraser', 'stamp', 'text', 'region', 'path'];
   function toolOrder() { var m = activeMap(); return m && m.kind === 'hex' ? HEX_TOOL_ORDER : TOOL_ORDER; }
   function toolHint(t) {
@@ -1261,13 +1263,15 @@
   }
   // Moldagem (máscara → alfa): borda por ruído, fragmentos na transição, mancha leve no miolo.
   var wcShapeCv = null, wcImgData = null;
-  function wcShape(mk, v, gx0, gy0, w, h) {
-    if (!wcShapeCv) wcShapeCv = document.createElement('canvas');
-    if (wcShapeCv.width < w || wcShapeCv.height < h) {
-      wcShapeCv.width = Math.max(wcShapeCv.width, w); wcShapeCv.height = Math.max(wcShapeCv.height, h); wcImgData = null;
+  /** Molda a região (gx0, gy0, w, h) em `wcImgData` (alfa, a partir do canto 0,0) e devolve o ImageData.
+   *  Quem chama grava com putImageData direto no destino: no Safari do iPad, reaproveitar um canvas de
+   *  rascunho (putImageData nele e drawImage dele, várias vezes seguidas) fazia o drawImage ler o
+   *  conteúdo de outro bloco — pinceladas longas saíam em retângulos fora de lugar e duplicados. */
+  function wcShapeData(mk, v, gx0, gy0, w, h) {
+    if (!wcImgData || wcImgData.width < w || wcImgData.height < h) {
+      var IW = Math.max(w, wcImgData ? wcImgData.width : 0), IH = Math.max(h, wcImgData ? wcImgData.height : 0);
+      wcImgData = typeof ImageData !== 'undefined' ? new ImageData(IW, IH) : document.createElement('canvas').getContext('2d').createImageData(IW, IH);
     }
-    var sx = wcShapeCv.getContext('2d');
-    if (!wcImgData) wcImgData = sx.createImageData(wcShapeCv.width, wcShapeCv.height);
     var D = wcImgData.data, W = wcImgData.width, N = wcNoise(), s = v.seed, T = WC_T, ns = WC_RM / mk.rm, y, x;
     for (y = 0; y < h; y++) D.fill(0, y * W * 4, (y * W + w) * 4);
     for (var ty = Math.floor(gy0 / T); ty <= Math.floor((gy0 + h - 1) / T); ty++) {
@@ -1294,8 +1298,13 @@
         }
       }
     }
-    sx.putImageData(wcImgData, 0, 0, 0, 0, w, h);
-    return wcShapeCv;
+    return wcImgData;
+  }
+  /** Máscara moldada num canvas NOVO e só dela (ver wcShapeData). */
+  function wcShape(mk, v, gx0, gy0, w, h) {
+    var img = wcShapeData(mk, v, gx0, gy0, w, h), cv = document.createElement('canvas');
+    cv.width = w; cv.height = h; cv.getContext('2d').putImageData(img, 0, 0, 0, 0, w, h);
+    return cv;
   }
   // Cache LRU das máscaras prontas (alfa), por traço; teto de memória.
   var wcCache = new Map(), wcBytes = 0, WC_BUDGET = (global.matchMedia && global.matchMedia('(pointer: coarse)').matches ? 40 : 96) * 1024 * 1024; // iPad: teto de memória de canvas menor
@@ -1312,7 +1321,7 @@
     var cc = cv.getContext('2d'), C = 256;
     for (var y = 0; y < h; y += C) for (var x = 0; x < w; x += C) {
       var cw = Math.min(C, w - x), ch = Math.min(C, h - y);
-      cc.drawImage(wcShape(mk, v, gx0 + x, gy0 + y, cw, ch), 0, 0, cw, ch, x, y, cw, ch);
+      cc.putImageData(wcShapeData(mk, v, gx0 + x, gy0 + y, cw, ch), x, y, 0, 0, cw, ch);
     }
     e = { cv: cv, gx0: gx0, gy0: gy0, w: w, h: h, mpx: mk.mpx, rm: mk.rm, bytes: w * h * 4 };
     wcCache.set(key, e); wcBytes += e.bytes;
@@ -2075,13 +2084,13 @@
   function currentTool() { return spaceDown ? 'pan' : ui.tool; }
 
   function onPointerDown(e) {
-    if (e.button === 1 || (e.button === 0 && currentTool() === 'pan')) { drag = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; canvas.setPointerCapture(e.pointerId); return; }
+    if (e.button === 1 || (e.button === 0 && currentTool() === 'pan')) { drag = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ponteiro já solto */ } return; }
     if (e.button !== 0) return;
     var map = activeMap(); if (!map) return;
     if (textEdit) commitText();
     var p = worldOf(e), tool = currentTool();
     if (TOOL_LAYER[tool] && !layerOk(map, TOOL_LAYER[tool])) { flash('A camada "' + LAYER_LABELS[TOOL_LAYER[tool]] + '" está oculta ou travada.'); return; }
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ponteiro já solto */ }
     if (map.kind === 'hex' && (tool === 'tile' || tool === 'eraser' || tool === 'fill')) {
       var h0 = hAt(map.hex, p.x, p.y); if (!h0) return;
       var tid = tool === 'eraser' ? null : ui.tileId;
@@ -2407,9 +2416,14 @@
     } else if (d.type === 'path' && d.pts.length >= 4) {
       var pa = { id: mid('pa'), name: '', pts: d.pts.slice(), kind: ui.pathKind };
       mutate(function (m) { m.paths.push(pa); });
-      // caminho pronto: volta pra seta, já com ele selecionado (alças pra ajustar)
-      ui.tool = 'select'; renderRail(); renderOptbar(); setCursor();
-      selected = { type: 'path', id: pa.id }; refreshPanel();
+      if (d.free) {
+        // desenhado com a Pencil: continua na ferramenta Caminho, pronta pro próximo traço
+        selected = null; refreshPanel();
+      } else {
+        // mouse (ponto a ponto): volta pra seta, já com ele selecionado (alças pra ajustar)
+        ui.tool = 'select'; renderRail(); renderOptbar(); setCursor();
+        selected = { type: 'path', id: pa.id }; refreshPanel();
+      }
     }
     requestDraw();
   }
@@ -3055,6 +3069,8 @@
     if (GDC.stylus) GDC.stylus.attachCanvas(canvas, {
       panBy: function (dx, dy) { view.x -= dx / view.z; view.y -= dy / view.z; requestDraw(); },
       zoomBy: function (mx, my, f) { zoomAt(mx, my, view.z * f); },
+      fingerTool: function () { return ui.tool === 'select'; }, // com a seta, o dedo seleciona/move
+      undo: function () { if (!draft) undo(); }, redo: function () { if (!draft) redo(); }, // 2 dedos / 3 dedos
     });
     canvas.addEventListener('pointerleave', function () { if (draft && draft.type === 'cursor') { draft = null; requestDraw(); } });
     canvas.addEventListener('dblclick', function (e) {

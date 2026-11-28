@@ -2631,3 +2631,8 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
 .at-pathkind:hover { background: var(--srf-2); color: var(--ink); }
 .at-pathkind-on, .at-pathkind-on:hover { border-color: var(--acc); background: var(--acc-soft); color: var(--ink); }
 .at-pathkinds-row .at-pathkinds { flex-wrap: wrap; }
+
+/* iPad/iPhone: sem zoom da página (pinça e duplo toque). O Safari ignora user-scalable=no no viewport;
+   touch-action pan-x pan-y deixa só a rolagem, e js/stylus.js barra os gestos de pinça do Safari. Os
+   quadros de desenho (touch-action: none) seguem com o zoom próprio deles. */
+html, body { touch-action: pan-x pan-y; }
