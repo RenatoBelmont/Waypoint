@@ -117,7 +117,7 @@
   };
   // Caminhos no estilo do Map Scribe: rio (azul com contorno), estrada (tracejado marrom), rota
   // (tracinhos vermelhos) e fronteira (traço-ponto). `trail` guarda a rota (id antigo, mesmos dados).
-  var PATH_KINDS = { river: 'Rio', road: 'Estrada', trail: 'Rota', border: 'Fronteira', canyon: 'Cânion' };
+  var PATH_KINDS = { river: 'Rio', road: 'Estrada', trail: 'Rota', border: 'Fronteira', canyon: 'Cânion', range: 'Cordilheira', range2: 'Cordilheira verde' };
   /** Desenha o traço de um caminho já com o caminho (path) montado no contexto. `u` = px por unidade
    *  base (cresce com o zoom, com piso pra continuar visível de longe). */
   function strokePathKind(c, kind, u) {
@@ -131,6 +131,8 @@
     } else if (kind === 'canyon') { // prévia enquanto desenha; o cânion de verdade sai ao soltar
       c.strokeStyle = 'rgba(52,34,22,.85)'; c.lineWidth = 0.8 * CANYON_W * u / 2; c.stroke();
       c.strokeStyle = 'rgba(176,146,104,.9)'; c.lineWidth = 0.65 * CANYON_W * u / 2; c.stroke();
+    } else if (kind === 'range' || kind === 'range2') { // prévia; as montanhas entram ao soltar
+      c.strokeStyle = kind === 'range' ? 'rgba(150,100,70,.55)' : 'rgba(120,130,70,.55)'; c.lineWidth = 60 * u; c.stroke();
     } else if (kind === 'border') {
       c.strokeStyle = '#8f4652'; c.lineWidth = 7 * u; c.setLineDash([24 * u, 13 * u, 0.1, 13 * u]); c.stroke();
     } else {
@@ -146,6 +148,8 @@
       road: '<path d="' + d + '" stroke="#6b4a2b" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="7 5"/>',
       trail: '<path d="' + d + '" stroke="#9b3a2e" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="2.6 4"/>',
       canyon: '<path d="' + d + '" stroke="#34221a" stroke-width="9" fill="none" stroke-linecap="round"/><path d="' + d + '" stroke="#96704f" stroke-width="7" fill="none" stroke-linecap="round"/><path d="' + d + '" stroke="#b09268" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+      range: '<path d="M2 17 L9 8 L13 12 L19 3 L26 13 L31 9 L37 15 L41 11 L46 17 Z" fill="#c99a78" stroke="#6e4a35" stroke-width="1.2" stroke-linejoin="round"/><path d="M17 5 L19 3 L21.5 7 L19 6 Z" fill="#fff"/>',
+      range2: '<path d="M2 17 L9 8 L13 12 L19 3 L26 13 L31 9 L37 15 L41 11 L46 17 Z" fill="#a9a36c" stroke="#5c5a33" stroke-width="1.2" stroke-linejoin="round"/>',
       border: '<path d="' + d + '" stroke="#8f4652" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-dasharray="8 5 0.1 5"/>',
     }[kind];
     return '<svg viewBox="0 0 48 20" width="48" height="20" aria-hidden="true">' + st + '</svg>';
@@ -1781,16 +1785,93 @@
     c.beginPath(); polyLine(c, outline, true); c.strokeStyle = INK + '.85)'; c.lineWidth = 1.4; c.stroke();
     return cv;
   }
-  /** Desenha o cânion na tela; `k` = px de tela por px CSS. */
+
+  // ---------- Cordilheira (peças desenhadas espalhadas ao longo do caminho) ----------
+  // Arte em assets/cordilheira/<conjunto>/: principais (main), preenchimento (fill), pontas (tip,
+  // inicio, fim), detalhes (det) e trechos alternativos (alt), recortadas no contorno; [nome, l, a] em px.
+  // Ao longo do caminho: espinha de peças principais (menores e de preenchimento perto das pontas),
+  // flancos de preenchimento dos dois lados e detalhes no pé; tudo desenhado de trás pra frente
+  // (pela base) pra sobrepor como vista 3/4. As peças não giram nem espelham: a luz da arte vem da esquerda.
+  var RANGE_SETS = {"1":{"det":[["det_01",229,86],["det_02",224,73],["det_03",190,72],["det_04",204,95]],"tip":[["tip_01",239,88],["tip_02",254,103],["tip_03",238,59]],"fim":[["fim_01",295,78]],"inicio":[["inicio_01",303,101]],"fill":[["fill_01",239,83],["fill_02",266,99],["fill_03",245,89],["fill_04",240,89],["fill_05",211,80],["fill_06",222,69]],"main":[["main_01",457,193],["main_02",362,165],["main_03",331,204],["main_04",330,179],["main_05",390,161],["main_06",318,153],["main_07",382,153],["main_08",361,159]],"alt":[["alt_01",403,101],["alt_02",422,107]]},"2":{"det":[["det_01",213,79],["det_02",163,76],["det_03",180,101],["det_04",197,130]],"tip":[["tip_01",170,61],["tip_02",210,84],["tip_03",236,128]],"fill":[["fill_01",249,77],["fill_02",236,93],["fill_03",252,99],["fill_04",227,96],["fill_05",250,87],["fill_06",221,83]],"main":[["main_01",419,181],["main_02",344,156],["main_03",398,187],["main_04",318,175],["main_05",363,143],["main_06",392,150],["main_07",444,138],["main_08",327,147]],"alt":[["alt_01",566,152],["alt_02",567,140]]}};
+  var RANGE_KIND_SET = { range: '1', range2: '2' }, RANGE_PX = 0.55, rangeImgs = {}, rangeVer = 0;
+  function rangeImg(set, id) {
+    var k = set + '/' + id, e = rangeImgs[k];
+    if (!e) {
+      e = rangeImgs[k] = { img: new Image(), ok: false };
+      e.img.onload = function () { e.ok = true; rangeVer++; requestDraw(); };
+      e.img.src = 'assets/cordilheira/' + k + '.webp';
+    }
+    return e.ok ? e.img : null;
+  }
+  function rangeGeom(pa) {
+    var set = RANGE_KIND_SET[pa.kind], M = RANGE_SETS[set], step = 4, c = canyonCenter(pa.pts, step), n = c.length;
+    if (n < 2) return null;
+    var R = rng(hashStr(pa.id)), L = (n - 1) * step, items = [], last = {};
+    function at(s) {
+      var i = Math.max(0, Math.min(n - 1, Math.round(s / step))), a = c[Math.max(0, i - 2)], b = c[Math.min(n - 1, i + 2)];
+      var tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
+      return { x: c[i][0], y: c[i][1], tx: tx / tl, ty: ty / tl };
+    }
+    function pick(cat) {
+      var arr = M[cat] || M.tip, j = Math.floor(R() * arr.length);
+      if (arr.length > 1 && j === last[cat]) j = (j + 1) % arr.length;
+      last[cat] = j; return arr[j];
+    }
+    function prof(s) { return L < 200 ? 1 : .72 + .28 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, s / L))), .6); }
+    function put(cat, s, off, mul) {
+      var pc = pick(cat), q = at(s), sc = RANGE_PX * mul * (.88 + R() * .24) * prof(s);
+      var it = { id: pc[0], w: pc[1] * sc, h: pc[2] * sc, x: q.x - q.ty * off + (R() - .5) * 6, y: q.y + q.tx * off + (R() - .5) * 6 };
+      items.push(it); return { it: it, q: q };
+    }
+    // espinha
+    var s = 0, first = put(M.inicio ? 'inicio' : 'tip', 0, 0, .9);
+    s += first.it.w * .45;
+    while (s < L - 30) {
+      var e = s / L, cat = (e < .1 || e > .9) ? 'fill' : (R() < .15 ? 'alt' : 'main');
+      var r0 = put(cat, s, 0, cat === 'main' ? 1 : .95), q = r0.q;
+      s += Math.max(14, Math.abs(q.tx) * r0.it.w * .5 + Math.abs(q.ty) * r0.it.h * .55);
+    }
+    if (L > 60) put(M.fim ? 'fim' : 'tip', L, 0, .9);
+    // flancos e pé
+    var mainW = 360 * RANGE_PX;
+    for (s = mainW * .3; s < L - mainW * .2; s += mainW * (.35 + R() * .25)) {
+      [-1, 1].forEach(function (side) {
+        if (R() < .7) put('fill', s + (R() - .5) * 30, side * mainW * (.24 + R() * .14), .8);
+        if (R() < .22) put('det', s + (R() - .5) * 40, side * mainW * (.42 + R() * .12), .8);
+      });
+    }
+    items.sort(function (a, b) { return a.y - b.y; });
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    items.forEach(function (it) {
+      x0 = Math.min(x0, it.x - it.w / 2); x1 = Math.max(x1, it.x + it.w / 2);
+      y0 = Math.min(y0, it.y - it.h * .86); y1 = Math.max(y1, it.y + it.h * .14);
+    });
+    return { set: set, items: items, bx: x0 - 4, by: y0 - 4, bw: x1 - x0 + 8, bh: y1 - y0 + 8 };
+  }
+  function renderRange(g, r) {
+    var cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.ceil(g.bw * r)); cv.height = Math.max(1, Math.ceil(g.bh * r));
+    var c = cv.getContext('2d'), all = true;
+    c.setTransform(r, 0, 0, r, -g.bx * r, -g.by * r); c.imageSmoothingQuality = 'high';
+    g.items.forEach(function (it) {
+      var im = rangeImg(g.set, it.id);
+      if (!im) { all = false; return; }
+      c.drawImage(im, it.x - it.w / 2, it.y - it.h * .86, it.w, it.h); // base da peça (86% da altura) sobre o caminho
+    });
+    cv.complete = all;
+    return cv;
+  }
+  /** Desenha um caminho gerado (cânion, cordilheira) na tela; `k` = px de tela por px CSS. */
   function drawCanyon(c, pa, v, k) {
-    var key = pa.pts.join(',') + '|' + (pa.w || 0), e = canyonCache[pa.id];
-    if (!e || e.key !== key) { e = canyonCache[pa.id] = { key: key, g: canyonGeom(pa), cv: null, r: 0, tex: '' }; }
+    var canyon = pa.kind === 'canyon', key = pa.kind + '|' + pa.pts.join(',') + '|' + (pa.w || 0), e = canyonCache[pa.id];
+    if (!e || e.key !== key) { e = canyonCache[pa.id] = { key: key, g: canyon ? canyonGeom(pa) : rangeGeom(pa), cv: null, r: 0, tex: '' }; }
     var g = e.g; if (!g) return;
-    var want = v.z * k, tex = (wcImage('rock') ? 1 : 0) + '' + (wcImage('sand') ? 1 : 0);
+    var want = v.z * k, tex = canyon ? (wcImage('rock') ? 1 : 0) + '' + (wcImage('sand') ? 1 : 0) : (e.cv && e.cv.complete ? e.tex : 'v' + rangeVer);
     var r = Math.pow(2, Math.ceil(Math.log2(Math.max(want, 1 / 16))));
-    var maxR = Math.sqrt(6e6 / (g.bw * g.bh)); // teto de ~24 MB por cânion (memória do iPad)
+    if (!canyon) r = Math.min(r, 4); // a arte da cordilheira tem ~2,4 px por unidade: mais que 4× não ganha nitidez
+    var maxR = Math.sqrt(6e6 / (g.bw * g.bh)); // teto de ~24 MB por caminho (memória do iPad)
     r = Math.min(r, Math.max(1 / 16, Math.pow(2, Math.floor(Math.log2(maxR)))));
-    if (!e.cv || e.r !== r || e.tex !== tex) { var t0 = performance.now(); e.cv = renderCanyon(g, r); e.r = r; e.tex = tex; if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.lastCanyonMs = Math.round(performance.now() - t0); }
+    if (!e.cv || e.r !== r || e.tex !== tex) { var t0 = performance.now(); e.cv = canyon ? renderCanyon(g, r) : renderRange(g, r); e.r = r; e.tex = tex; if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.lastCanyonMs = Math.round(performance.now() - t0); }
     var p = toScreen(g.bx, g.by, v);
     c.drawImage(e.cv, p[0], p[1], g.bw * v.z, g.bh * v.z);
   }
@@ -1802,7 +1883,7 @@
       for (var i = 0; i < pa.pts.length; i += 2) { var p = toScreen(pa.pts[i], pa.pts[i + 1], v); pts.push(p[0], p[1]); }
       c.save();
       var z = v.z, u = Math.max(0.35, 2 * z);
-      if (pa.kind === 'canyon') drawCanyon(c, pa, v, dk);
+      if (pa.kind === 'canyon' || RANGE_KIND_SET[pa.kind]) drawCanyon(c, pa, v, dk);
       else { drawPathPts(c, pts, true); strokePathKind(c, pa.kind, u); }
       if (selId === pa.id) {
         // alças de edição: pontos (arrastar move; duplo clique apaga) e meios dos trechos (arrastar cria)

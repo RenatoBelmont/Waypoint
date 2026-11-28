@@ -15,7 +15,7 @@
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.12.0';
+  var APP_VERSION = '3.13.0';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
@@ -1100,7 +1100,7 @@
       if (!pa || typeof pa !== 'object') return null;
       var pts = aPts(pa.pts, 800);
       if (pts.length < 4) return null;
-      return { id: aId(pa.id, 'pa'), name: aStr(pa.name, 80), pts: pts, kind: ['road', 'trail', 'river', 'border', 'canyon'].indexOf(pa.kind) !== -1 ? pa.kind : 'road' };
+      return { id: aId(pa.id, 'pa'), name: aStr(pa.name, 80), pts: pts, kind: ['road', 'trail', 'river', 'border', 'canyon', 'range', 'range2'].indexOf(pa.kind) !== -1 ? pa.kind : 'road' };
     }).filter(Boolean);
     ATLAS_LAYER_IDS.forEach(function (id) {
       var l = raw.layers && raw.layers[id];
