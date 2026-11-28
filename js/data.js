@@ -15,7 +15,7 @@
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.10.0';
+  var APP_VERSION = '3.11.0';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de

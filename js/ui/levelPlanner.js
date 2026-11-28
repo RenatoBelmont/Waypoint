@@ -1827,6 +1827,7 @@
       panBy: function (dx, dy) { view.ox -= dx / view.z; view.oy -= dy / view.z; requestDraw(); },
       zoomBy: function (mx, my, f) { zoomAt(mx, my, view.z * f); },
       fingerTool: function () { return ui.tool === 'select'; }, // com a seta, o dedo seleciona/move
+      tool: function () { return ui.tool; }, setTool: function (t) { setTool(t); }, // dedo → seta; Pencil → ferramenta anterior
       undo: function () { undo(); }, redo: function () { redo(); }, // toque com 2 dedos / 3 dedos
     });
     canvas.addEventListener('pointerleave', function () { hover = null; requestDraw(); });

@@ -41,7 +41,9 @@
    * adapter: {
    *   panBy(dx, dy) — deslocamento em px de tela; zoomBy(mx, my, fator) — mx/my relativos ao canvas;
    *   fingerTool() — opcional: true quando a ferramenta atual aceita o dedo como clique (seleção);
-   *   undo(), redo() — opcional: toque rápido com 2 dedos desfaz, com 3 refaz (como nos apps de arte).
+   *   undo(), redo() — opcional: toque rápido com 2 dedos desfaz, com 3 refaz (como nos apps de arte);
+   *   tool(), setTool(nome) — opcional: com Pencil em uso, o dedo troca sozinho para a seta e a Pencil
+   *     volta para a ferramenta anterior.
    * }
    */
   function attachCanvas(canvas, adapter) {
@@ -52,6 +54,9 @@
     var last = null;         // { cx, cy, dist } do quadro anterior do gesto
     var tap = null;          // toque com vários dedos em andamento: { t0, max, moved, start: {id: {x, y}}, live }
     var TAP_MS = 350, TAP_MOVE = 14;
+    var autoPrev = null;     // ferramenta que estava ativa antes do dedo trocar para a seta
+    var autoFinger = null;   // dedo que fez essa troca (se virar gesto de 2+ dedos, a troca é desfeita)
+    var canSwap = !!(adapter.tool && adapter.setTool);
 
     function ids() { return Object.keys(fingers); }
     function snapshot() {
@@ -82,10 +87,20 @@
 
     host.addEventListener('pointerdown', function (e) {
       if (e.target !== canvas) return;
-      if (e.pointerType === 'pen') { markSeen(); penDown = e.pointerId; fingers = {}; last = null; tap = null; return; }
+      if (e.pointerType === 'pen') {
+        markSeen(); penDown = e.pointerId; fingers = {}; last = null; tap = null;
+        // Pencil de volta: retoma a ferramenta de antes do dedo (se ninguém trocou de ferramenta no meio)
+        if (autoPrev !== null && canSwap && adapter.tool() === 'select') adapter.setTool(autoPrev);
+        autoPrev = null; autoFinger = null;
+        return;
+      }
       if (e.pointerType !== 'touch') return;
       if (penDown !== null) { swallow(e); return; } // palma encostando enquanto a Pencil desenha
       tapDown(e);
+      if (canSwap && seen() && toolFinger === null && !ids().length && adapter.tool() !== 'select') {
+        // dedo sozinho com a Pencil em uso: vira seta (seleciona/move) até a Pencil voltar
+        autoPrev = adapter.tool(); autoFinger = e.pointerId; adapter.setTool('select');
+      }
       var fingerTool = !!(adapter.fingerTool && adapter.fingerTool());
       var navigate = (seen() && !fingerTool) || toolFinger !== null || ids().length > 0;
       if (!navigate) { toolFinger = e.pointerId; return; } // sem Pencil, ou ferramenta de seleção: o dedo usa a ferramenta
@@ -95,6 +110,9 @@
         canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: first, pointerType: 'touch', bubbles: true }));
         var fs = tap && tap.start[first];
         if (fs) fingers[first] = { x: fs.x, y: fs.y };
+        // era o começo de um gesto (pinça, desfazer…), não um toque de seleção: volta a ferramenta
+        if (first === autoFinger && autoPrev !== null) { adapter.setTool(autoPrev); autoPrev = null; }
+        autoFinger = null;
       }
       swallow(e);
       fingers[e.pointerId] = { x: e.clientX, y: e.clientY };

@@ -3070,6 +3070,7 @@
       panBy: function (dx, dy) { view.x -= dx / view.z; view.y -= dy / view.z; requestDraw(); },
       zoomBy: function (mx, my, f) { zoomAt(mx, my, view.z * f); },
       fingerTool: function () { return ui.tool === 'select'; }, // com a seta, o dedo seleciona/move
+      tool: function () { return ui.tool; }, setTool: function (t) { setTool(t); }, // dedo → seta; Pencil → ferramenta anterior
       undo: function () { if (!draft) undo(); }, redo: function () { if (!draft) redo(); }, // 2 dedos / 3 dedos
     });
     canvas.addEventListener('pointerleave', function () { if (draft && draft.type === 'cursor') { draft = null; requestDraw(); } });
