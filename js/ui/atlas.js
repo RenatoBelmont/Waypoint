@@ -777,7 +777,7 @@
       [[0, 1], [0.62, 1], [0.76, 0.7], [0.88, 0.3], [1, 0]].forEach(function (q) { g.addColorStop(q[0], 'rgba(0,0,0,' + q[1] + ')'); });
       ec.fillStyle = g; ec.fillRect(0, 0, n, n); ERASE_DAB = ed;
     }
-    var R = s * 0.74, sp = Math.max(R * 0.18, 0.5);
+    var R = s * 0.74, sp = Math.max(R * 0.3, 0.5); // miolo chapado: espaçamento largo continua liso
     c.save(); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 0.6;
     var dab = function (x, y) { c.drawImage(ERASE_DAB, x - R, y - R, R * 2, R * 2); };
     dab(pts[0], pts[1]);
@@ -911,11 +911,15 @@
   }
   /** Distância com sinal (terra > 0, em unidades do mundo) no retângulo; as classes são lidas DMAX
    *  além dele (como o Map Scribe), e o resultado passa por um desfoque 3×3. */
+  var cdBuf = null;
   function coastDistance(cs, x0, y0, x1, y1) {
     var W = cs.W, H = cs.H, rpx = cs.rpx, f = cs.f, dpx = Math.ceil(cs.DMAX / rpx) + 2;
     var rx0 = Math.max(0, x0 - dpx), ry0 = Math.max(0, y0 - dpx), rx1 = Math.min(W, x1 + dpx), ry1 = Math.min(H, y1 + dpx);
     var w = rx1 - rx0, h = ry1 - ry0; if (w <= 0 || h <= 0) return;
-    var n = w * h, inn = new Float32Array(n), out = new Float32Array(n), cls = new Uint8Array(n), BIG = 1e12;
+    var n = w * h, BIG = 1e12;
+    // buffers reaproveitados entre quadros (antes: 4 arrays novos por trecho = lixo pro coletor)
+    if (!cdBuf || cdBuf.n < n) cdBuf = { n: n, inn: new Float32Array(n), out: new Float32Array(n), cls: new Uint8Array(n), sd: new Float32Array(n) };
+    var inn = cdBuf.inn, out = cdBuf.out, cls = cdBuf.cls;
     for (var y = 0, i = 0; y < h; y++) {
       var Y = y + ry0, wy = (cs.oy + (Y + 0.5) * rpx) / f;
       for (var x = 0; x < w; x++, i++) {
@@ -925,7 +929,7 @@
       }
     }
     edt2(inn, w, h); edt2(out, w, h);
-    var sd = new Float32Array(n);
+    var sd = cdBuf.sd;
     for (i = 0; i < n; i++) sd[i] = cls[i] ? Math.sqrt(inn[i]) - 0.5 : -(Math.sqrt(out[i]) - 0.5);
     var wx0 = Math.max(0, x0 - rx0), wy0 = Math.max(0, y0 - ry0), wx1 = Math.min(w, x1 - rx0), wy1 = Math.min(h, y1 - ry0);
     var DM = cs.DMAX;
@@ -999,9 +1003,13 @@
    *  quadro (vários trechos no mesmo quadro viram um retângulo só). */
   var coastDirty = null, coastRaf = 0;
   function coastAddSegment(map, seg) {
-    var cs = ensureCoast(map);
+    // A costa já está em dia até o trecho anterior (a pincelada começa sincronizando o mapa): usa a
+    // atual em vez de ensureCoast — o traço ganhou pontos, a chave muda e ela refazia a costa do mapa
+    // INTEIRO a cada quadro (~200 ms em mapa cheio; o "travou tudo" do pincel Mar)
+    var cs = coastState && coastState.mapId === map.id ? coastState : ensureCoast(map);
     cs.mc.setTransform(1 / cs.rpx, 0, 0, 1 / cs.rpx, -cs.ox / cs.rpx, -cs.oy / cs.rpx);
     cs.mc.save(); clipPaper(cs.mc, map); maskStroke(cs.mc, seg); cs.mc.restore();
+    cs.key = coastKey(map); // a máscara já tem o trecho; a distância/tinta saem no próximo quadro
     var r = seg.s * 0.6 + 2 * cs.rpx, xs = [], ys = [];
     for (var i = 0; i < seg.p.length; i += 2) { xs.push(seg.p[i]); ys.push(seg.p[i + 1]); }
     var rect = [Math.floor((Math.min.apply(null, xs) - r - cs.ox) / cs.rpx), Math.floor((Math.min.apply(null, ys) - r - cs.oy) / cs.rpx),
@@ -1010,8 +1018,18 @@
     if (!coastRaf) coastRaf = requestAnimationFrame(function () { coastRaf = 0; flushCoast(map); });
   }
   function flushCoast(map) {
-    processCoastDirty(map);
-    if (terrainCache && canvas && coastState && coastState.mapId === map.id) composeChart(terrainCache, map, view, terrainCache.width / (canvas.width / dpr));
+    var rc = processCoastDirty(map);
+    if (terrainCache && canvas && coastState && coastState.mapId === map.id) {
+      // recompõe só o retângulo refeito da costa (em px do cache), não a tela inteira
+      var cs = coastState, k = terrainCache.width / (canvas.width / dpr), z = view.z * k, clip = null;
+      if (rc) {
+        var X0 = Math.floor((cs.ox + rc[0] * cs.rpx - view.x) * z) - 2, Y0 = Math.floor((cs.oy + rc[1] * cs.rpx - view.y) * z) - 2;
+        var X1 = Math.ceil((cs.ox + rc[2] * cs.rpx - view.x) * z) + 2, Y1 = Math.ceil((cs.oy + rc[3] * cs.rpx - view.y) * z) + 2;
+        clip = [Math.max(0, X0), Math.max(0, Y0), Math.min(terrainCache.width, X1), Math.min(terrainCache.height, Y1)];
+        if (clip[2] <= clip[0] || clip[3] <= clip[1]) clip = 'none';
+      }
+      if (clip !== 'none') composeChart(terrainCache, map, view, k, null, clip);
+    }
     requestDraw();
   }
   function processCoastDirty(map) {
@@ -1025,7 +1043,9 @@
     coastDistance(cs, x0 - dpx, y0 - dpx, x1 + dpx, y1 + dpx);
     coastShade(cs, x0 - dpx, y0 - dpx, x1 + dpx, y1 + dpx);
     cs.key = coastKey(map);
+    var out = [x0 - dpx, y0 - dpx, x1 + dpx, y1 + dpx];
     if (GDC.ui.atlas) { var ms = performance.now() - t0, A = GDC.ui.atlas; A.coastSegMs = (A.coastSegMs || []).concat([Math.round(ms)]).slice(-200); } // medição (testes)
+    return out;
   }
 
   // Camadas de tela da Carta (dependem da vista): tingimentos (sem recorte) e os outros traços.
@@ -1055,11 +1075,12 @@
       var st = map.strokes[job.i++];
       // Terra apaga as aquarelas de baixo: textura pintada no mar não reaparece quando a terra chega, e
       // passar Terra por cima de um bioma volta ao chão padrão
-      if (st.t === 'land') { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); continue; }
-      if (isTint(st.t)) renderTintStroke(tc, st);
+      // (só se já houver aquarela antes: terra pintada primeiro, o caso comum, não custa nada)
+      if (st.t === 'land') { if (job.tint) { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); } continue; }
+      if (isTint(st.t)) { renderTintStroke(tc, st); job.tint = true; }
       else {
         // Mar/borracha apagam também as aquarelas de baixo: terra repintada depois volta limpa
-        if (cutsLand(st)) { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); }
+        if (cutsLand(st) && job.tint) { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); }
         oc.save(); clipPaper(oc, map); paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z); oc.restore();
       }
       if (budget && performance.now() - t0 > budget) return false;
@@ -1071,39 +1092,36 @@
   /** Junta tudo no alvo: terra, tingimentos recortados pela terra, outros traços, tinta da costa. */
   var tintTmp = null;
   /** part: 'below' = terra + tingimentos; 'above' = outros traços + tinta da costa; omitido = tudo. */
-  function composeChart(target, map, v, k, part) {
+  function composeChart(target, map, v, k, part, clip) {
     var cs = ensureCoast(map), c = target.getContext('2d'), z = v.z * k;
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    c.clearRect(0, 0, target.width, target.height);
+    var R = clip ? { x: clip[0], y: clip[1], w: clip[2] - clip[0], h: clip[3] - clip[1] } : { x: 0, y: 0, w: target.width, h: target.height };
+    // com `clip`, só um retângulo (px do alvo) é recomposto
+    if (clip) { c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip(); }
+    c.clearRect(R.x, R.y, R.w, R.h);
     c.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in c) c.imageSmoothingQuality = 'high';
     var hasMid = chartMid && chartMid.tint.width === target.width && chartMid.tint.height === target.height;
-    if (part === 'above') {
-      if (hasMid) c.drawImage(chartMid.other, 0, 0);
-      c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
-      c.drawImage(cs.inkC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      return;
+    var world = function (cc, img) { cc.setTransform(z, 0, 0, z, -v.x * z, -v.y * z); cc.drawImage(img, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx); cc.setTransform(1, 0, 0, 1, 0, 0); };
+    var sub = function (cc, img) { cc.drawImage(img, R.x, R.y, R.w, R.h, R.x, R.y, R.w, R.h); };
+    if (part !== 'above') {
+      world(c, cs.landC);
+      if (hasMid) {
+        if (!tintTmp) tintTmp = document.createElement('canvas');
+        if (tintTmp.width !== target.width || tintTmp.height !== target.height) { tintTmp.width = target.width; tintTmp.height = target.height; }
+        var tt = tintTmp.getContext('2d');
+        tt.save(); tt.setTransform(1, 0, 0, 1, 0, 0); tt.globalCompositeOperation = 'source-over';
+        if (clip) { tt.beginPath(); tt.rect(R.x, R.y, R.w, R.h); tt.clip(); }
+        tt.clearRect(R.x, R.y, R.w, R.h); sub(tt, chartMid.tint);
+        tt.globalCompositeOperation = 'destination-in'; tt.imageSmoothingEnabled = true; world(tt, cs.landC);
+        tt.restore();
+        sub(c, tintTmp);
+      }
     }
-    c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
-    c.drawImage(cs.landC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    if (hasMid) {
-      if (!tintTmp) tintTmp = document.createElement('canvas');
-      if (tintTmp.width !== target.width || tintTmp.height !== target.height) { tintTmp.width = target.width; tintTmp.height = target.height; }
-      var tt = tintTmp.getContext('2d');
-      tt.setTransform(1, 0, 0, 1, 0, 0); tt.globalCompositeOperation = 'source-over'; tt.clearRect(0, 0, target.width, target.height);
-      tt.drawImage(chartMid.tint, 0, 0);
-      tt.globalCompositeOperation = 'destination-in'; tt.imageSmoothingEnabled = true;
-      tt.setTransform(z, 0, 0, z, -v.x * z, -v.y * z); tt.drawImage(cs.landC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
-      tt.setTransform(1, 0, 0, 1, 0, 0); tt.globalCompositeOperation = 'source-over';
-      c.drawImage(tintTmp, 0, 0);
-      if (part === 'below') return;
-      c.drawImage(chartMid.other, 0, 0);
+    if (part !== 'below') {
+      if (hasMid) sub(c, chartMid.other);
+      world(c, cs.inkC);
     }
-    if (part === 'below') return;
-    c.setTransform(z, 0, 0, z, -v.x * z, -v.y * z);
-    c.drawImage(cs.inkC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (clip) c.restore();
   }
   // ---------- Aquarela: pincéis de terreno ----------
   // Pintura cartográfica em aquarela sobre o pergaminho. Cada traço vira uma MÁSCARA DE COBERTURA
@@ -2073,7 +2091,12 @@
       var tintLive = tool === 'brush' && isTint(st.t);
       if (tintLive) { st.f = ui.flow; if (WC_TEX.indexOf(st.t) !== -1) st.ts = ui.texScale; }
       var lt = tintLive ? startLiveTint(map, st) : null; // antes de entrar na lista: as camadas são do mapa sem ele
+      var tw0 = terrainCache && terrainCache.width, th0 = terrainCache && terrainCache.height;
+      var midOk0 = !tintLive && chartMid && terrainCache && chartMid.key === midKey(map, view, tw0, th0);
       map.strokes.push(st);
+      // as camadas da Carta estavam em dia sem o traço novo (ainda vazio): só a chave muda — antes o 1º
+      // trecho refazia todas as camadas (~0,5 s em mapa cheio)
+      if (midOk0) chartMid.key = midKey(map, view, tw0, th0);
       draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, lt: lt, live: !tintLive && st.o < 1 && !chartMode(map) };
       if (draft.live) startLiveLayer();
       paintIncremental(map, st, st.p.length - 2);
@@ -2220,7 +2243,8 @@
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
       (evs && evs.length ? evs : [e]).forEach(function (ev) {
         var q = ev === e ? p : worldOf(ev), lx = st.p[st.p.length - 2], ly = st.p[st.p.length - 1];
-        if (Math.hypot(q.x - lx, q.y - ly) >= gap) st.p.push(Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10);
+        // teto de pontos igual ao do salvamento (data.js, 4000): sem ele um traço longo voltava cortado
+        if (st.p.length < 7998 && Math.hypot(q.x - lx, q.y - ly) >= gap) st.p.push(Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10);
       });
       if (st.p.length > n0) {
         if (draft.paintFrom == null) draft.paintFrom = n0;
@@ -2972,7 +2996,12 @@
     var v = { x: b.x - margin, y: b.y - margin, z: scale };
     var S = STYLES[map.style] || STYLES.wasteland;
     c.fillStyle = S.paper2; c.fillRect(0, 0, W, H);
-    drawScene(c, map, v, W, H, {});
+    // A exportação monta as camadas da Carta no tamanho do PNG: guarda as da tela e devolve depois (antes
+    // elas eram trocadas pelas do PNG e a pincelada seguinte refazia tudo), e solta os buffers grandes.
+    var keep = { mid: chartMid, spare: midSpare, job: midJob };
+    chartMid = null; midSpare = null; midJob = null;
+    try { drawScene(c, map, v, W, H, {}); }
+    finally { chartMid = keep.mid; midSpare = keep.spare; midJob = keep.job; tintTmp = null; tintScr = null; opTmp = null; fillTmp = null; }
     cv.toBlob(function (blob) {
       if (!blob) return;
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
