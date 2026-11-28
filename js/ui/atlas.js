@@ -24,7 +24,7 @@
   var TERRAINS = [
     { id: 'land', label: 'Terra', base: '#efcf96', paper: true },
     { id: 'sea', label: 'Mar', base: '#c9dde0', paper: true },
-    { id: 'meadow', label: 'Campo', base: '#b2b35e', paper: true, soft: true },
+    { id: 'meadow', label: 'Campo', base: '#97a336', paper: true, soft: true },
     { id: 'sand', label: 'Areia', base: '#d8bf8a', fleck: '#b89a62', kind: 'dots', paper: true },
     { id: 'rock', label: 'Rocha', base: '#8c8479', fleck: '#5f574d', kind: 'cracks', paper: true },
     { id: 'scorched', label: 'Terra queimada', base: '#5e4838', fleck: '#2f241b', kind: 'specks', paper: true },
@@ -1163,18 +1163,32 @@
   // desfazer e trocar de material reaproveitam) com teto de memória.
   var WC_TEX = ['meadow', 'sand', 'rock', 'scorched', 'grass', 'mutant', 'acid', 'ruins', 'metal', 'void'];
   var wcImgs = {}, wcThumbT = 0;
+  // Campo (v3.16): textura-base própria, sem elementos identificáveis (só manchas e grão), em 3 tons;
+  // o tom médio é a base, o claro e o escuro entram em manchas por cima (wcDetile). Tufos, flores e
+  // pedras são a camada de decoração, separada (drawMeadowDeco).
+  var WC_SRC = { meadow: 'assets/campo/base_b.webp' };
+  var WC_ALT = { meadow: { b: 'assets/campo/base_a.webp', c: 'assets/campo/base_c.webp' } };
+  var wcAltImgs = {};
+  /** Decodifica a imagem já no carregamento (1 px desenhado num canvas à toa): sem isso, a 1ª pincelada
+   *  que usa uma textura de 1024 px pagava a decodificação no meio do traço (~30–40 ms num quadro). */
+  function wcWarm(img) { try { var t = document.createElement('canvas'); t.width = t.height = 1; t.getContext('2d').drawImage(img, 0, 0, 1, 1); } catch (er) { /* ignore */ } }
+  function wcAltImage(src) {
+    var e = wcAltImgs[src];
+    if (!e) { e = wcAltImgs[src] = { img: new Image(), ok: false }; e.img.onload = function () { wcWarm(e.img); e.ok = true; if (chartMid) chartMid.key = ''; terrainKey = ''; requestDraw(); }; e.img.src = src; }
+    return e.ok ? e.img : null;
+  }
   function wcImage(tid) {
     if (WC_TEX.indexOf(tid) === -1) return null;
     var e = wcImgs[tid];
     if (!e) {
       e = wcImgs[tid] = { img: new Image(), ok: false };
       e.img.onload = function () {
-        e.ok = true; if (patternCache) patternCache = new WeakMap(); delete thumbCache[tid];
+        wcWarm(e.img); e.ok = true; if (patternCache) patternCache = new WeakMap(); delete thumbCache[tid];
         if (chartMid) chartMid.key = ''; terrainKey = '';
         clearTimeout(wcThumbT); wcThumbT = setTimeout(function () { if (root && optbarEl) renderOptbar(); }, 60);
         requestDraw();
       };
-      e.img.src = 'assets/aquarela/' + tid + '.webp';
+      e.img.src = WC_SRC[tid] || ('assets/aquarela/' + tid + '.webp');
     }
     return e.ok ? e.img : null;
   }
@@ -1378,12 +1392,14 @@
   function wcDetile(sc, m, r, tid, img, ts, v) {
     var b = scratchB(r.w, r.h);
     b.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
-    var pb = patternFor(b, tid, 'B'); if (!pb || !pb.setTransform) return;
+    var alt = WC_ALT[tid], altB = alt && wcAltImage(alt.b), altC = alt && wcAltImage(alt.c);
+    var pats = b.canvas._pats || (b.canvas._pats = {}); // padrões reaproveitados (criar um por retângulo pesava)
+    var pb = altB ? (pats[alt.b] || (pats[alt.b] = b.createPattern(altB, 'repeat'))) : patternFor(b, tid, 'B'); if (!pb || !pb.setTransform) return;
     var rb = v.rot + 2.2, sb = v.sc * ts * 1.23, ca = Math.cos(rb) * sb, sa = Math.sin(rb) * sb;
     pb.setTransform(new DOMMatrix([ca, sa, -sa, ca, v.ox + 417, v.oy + 229]));
     var X = -(m.e - r.x) / m.a, Y = -(m.f - r.y) / m.d, W = r.w / m.a, H = r.h / m.d;
     b.fillStyle = pb; b.fillRect(X, Y, W, H);
-    var np = b.createPattern(wcNoiseTile(), 'repeat'), ns = img.width * ts * v.sc * 2.6 / 256;
+    var np = pats.n1 || (pats.n1 = b.createPattern(wcNoiseTile(), 'repeat')), ns = img.width * ts * v.sc * 2.6 / 256;
     np.setTransform(new DOMMatrix([ns, 0, 0, ns, v.ox * .37, v.oy * .37]));
     b.globalCompositeOperation = 'destination-in'; b.fillStyle = np; b.fillRect(X, Y, W, H);
     b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over';
@@ -1391,8 +1407,12 @@
     sc.drawImage(tintScrB, 0, 0, r.w, r.h, 0, 0, r.w, r.h); sc.restore();
     // variação de tom em manchas bem maiores (~6 ladrilhos): áreas um pouco mais escuras (marrom neutro, serve a qualquer material), como na aquarela
     b = scratchB(r.w, r.h); b.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
-    b.fillStyle = 'rgba(48,32,8,.15)'; b.fillRect(X, Y, W, H);
-    var np2 = b.createPattern(wcNoiseTile(), 'repeat'), ns2 = ns * 2.4;
+    if (altC) { // Campo: manchas do tom escuro da própria arte
+      var pc = pats[alt.c] || (pats[alt.c] = b.createPattern(altC, 'repeat')), rc = v.rot - 1.1, scc = v.sc * ts * .9;
+      pc.setTransform(new DOMMatrix([Math.cos(rc) * scc, Math.sin(rc) * scc, -Math.sin(rc) * scc, Math.cos(rc) * scc, v.oy + 133, v.ox + 71]));
+      b.globalAlpha = .75; b.fillStyle = pc; b.fillRect(X, Y, W, H); b.globalAlpha = 1;
+    } else { b.fillStyle = 'rgba(48,32,8,.15)'; b.fillRect(X, Y, W, H); }
+    var np2 = pats.n2 || (pats.n2 = b.createPattern(wcNoiseTile(), 'repeat')), ns2 = ns * 2.4;
     np2.setTransform(new DOMMatrix([0, ns2, -ns2, 0, v.oy * .53 + 97, v.ox * .21]));
     b.globalCompositeOperation = 'destination-in'; b.fillStyle = np2; b.fillRect(X, Y, W, H);
     b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over';
@@ -2053,6 +2073,143 @@
     }
   }
 
+  // ---------- Campo: decoração procedural (camada própria, por cima da textura-base) ----------
+  // Tufos, flores, pedras, terra batida e arbustos (assets/campo) espalhados por REGIÃO: o mundo é
+  // dividido em células de DECO_CELL unidades, cada uma com semente própria (id do mapa + célula), então
+  // a mesma região sempre gera o mesmo arranjo e pintar só refaz as células tocadas. Distribuição
+  // orgânica: fundo de tufos numa grade com jitter, aceito por um ruído contínuo de mundo (sem emenda
+  // entre células), mais aglomerados (canteiros de flores, grupos de pedras, terra batida com seixos).
+  // Cada peça só aparece onde o Campo é o terreno visível (o traço mais recente que cobre o ponto é
+  // Campo). LOD: cada peça tem um "rank"; com o zoom diminuindo, só as de rank baixo ficam, até sumir
+  // tudo no mapa bem afastado. Células prontas ficam em cache (LRU) por resolução e nível de LOD.
+  var DECO = {"grass":[["grass_1",56,40],["grass_2",89,72],["grass_3",143,79],["grass_4",114,70],["grass_5",95,53],["grass_6",95,44],["grass_7",90,49]],"flower":[["flower_1",130,81],["flower_2",122,79],["flower_3",114,95],["flower_4",133,96]],"stone":[["stone_1",112,69],["stone_2",151,76],["stone_3",114,53]],"dirt":[["dirt_1",152,61],["dirt_2",132,55],["dirt_3",130,56],["dirt_4",121,51]],"bush":[["bush_1",124,60],["bush_2",143,64],["bush_3",131,57]]};
+  var DECO_CELL = 384, DECO_PX = 0.34, decoImgs = {}, decoVer = 0, decoCells = new Map(), decoBytes = 0, DECO_BUDGET = WC_BUDGET / 2, decoSigs = {};
+  function decoImg(id) {
+    var e = decoImgs[id];
+    if (!e) { e = decoImgs[id] = { img: new Image(), ok: false }; e.img.onload = function () { e.ok = true; decoVer++; requestDraw(); }; e.img.src = 'assets/campo/' + id + '.webp'; }
+    return e.ok ? e.img : null;
+  }
+  function hash3(a, b, c) { var h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  /** Ruído de valor contínuo no mundo (escala em unidades), 0..1 — o mesmo dos dois lados de uma célula. */
+  function decoNoise(seed, x, y, sc) {
+    var X = x / sc, Y = y / sc, i = Math.floor(X), j = Math.floor(Y), fx = X - i, fy = Y - j;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    var a = hash3(i, j, seed), b = hash3(i + 1, j, seed), c = hash3(i, j + 1, seed), d = hash3(i + 1, j + 1, seed);
+    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+  }
+  var strokeBoxes = new WeakMap(), fillBits = new WeakMap();
+  function strokeBox(st) {
+    var b = strokeBoxes.get(st), n = st.fill ? -1 : st.p.length;
+    if (!b || b.n !== n) { // o traço ao vivo cresce: a caixa é refeita quando o número de pontos muda
+      if (st.fill) { var f = st.fill; b = [f.x, f.y, f.x + f.w * f.r, f.y + f.h * f.r]; }
+      else { var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, r = (st.s || 0) / 2; for (var i = 0; i < st.p.length; i += 2) { x0 = Math.min(x0, st.p[i]); x1 = Math.max(x1, st.p[i]); y0 = Math.min(y0, st.p[i + 1]); y1 = Math.max(y1, st.p[i + 1]); } b = [x0 - r, y0 - r, x1 + r, y1 + r]; }
+      b.n = n; strokeBoxes.set(st, b);
+    }
+    return b;
+  }
+  function fillHas(st, x, y) {
+    var f = st.fill, bits = fillBits.get(st);
+    if (!bits) { bits = new Uint8Array(f.w * f.h); var runs = f.d.split(','), pos = 0, on = false; for (var i = 0; i < runs.length; i++) { var n = parseInt(runs[i], 36) || 0; if (on) bits.fill(1, pos, Math.min(bits.length, pos + n)); pos += n; on = !on; } fillBits.set(st, bits); }
+    var cx = Math.floor((x - f.x) / f.r), cy = Math.floor((y - f.y) / f.r);
+    return cx >= 0 && cy >= 0 && cx < f.w && cy < f.h && bits[cy * f.w + cx] === 1;
+  }
+  /** O Campo é o terreno visível em (x, y)? O traço mais recente que cobre o ponto decide (no miolo
+   *  do traço, longe da borda aquarelada). `list` = traços que tocam a célula, em ordem. */
+  function meadowAt(list, x, y) {
+    for (var i = list.length - 1; i >= 0; i--) {
+      var st = list[i], b = strokeBox(st);
+      if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+      if (st.fill) { if (fillHas(st, x, y)) return st.t === 'meadow'; continue; }
+      var r = st.s * (st.t === 'meadow' ? .36 : .5), p = st.p;
+      if (p.length === 2) { if (Math.hypot(x - p[0], y - p[1]) <= r) return st.t === 'meadow'; continue; }
+      for (var k = 0; k + 3 < p.length; k += 2) if (distToSeg(x, y, p[k], p[k + 1], p[k + 2], p[k + 3]) <= r) return st.t === 'meadow';
+    }
+    return false;
+  }
+  /** Peças da célula (cx, cy): só geometria e sorteio, independente de zoom. */
+  function decoCellItems(map, cx, cy, list) {
+    var seed = hashStr(map.id) % 100000, R = rng(hashStr(map.id + ':' + cx + ':' + cy)), out = [], X0 = cx * DECO_CELL, Y0 = cy * DECO_CELL;
+    function pick(cat) { var a = DECO[cat]; return a[Math.floor(R() * a.length)]; }
+    function add(cat, x, y, sc, rank) {
+      if (!meadowAt(list, x, y)) return;
+      var pc = pick(cat), s = DECO_PX * sc;
+      out.push({ id: pc[0], x: x, y: y, w: pc[1] * s, h: pc[2] * s, flip: cat !== 'stone' && R() < .5, rot: (R() - .5) * .16, rank: rank });
+    }
+    // fundo: tufos (e alguns arbustos/terra) numa grade com jitter, densidade por ruído de mundo
+    var G = 40;
+    for (var gy = 0; gy < DECO_CELL; gy += G) for (var gx = 0; gx < DECO_CELL; gx += G) {
+      var x = X0 + gx + R() * G, y = Y0 + gy + R() * G, nz = decoNoise(seed, x, y, 520), nz2 = decoNoise(seed + 7, x, y, 160);
+      var keep = .07 + .6 * Math.pow(nz, 1.5) * (.6 + .8 * nz2), q = R();
+      if (q > keep) continue;
+      var u = R(), cat = u < .76 ? 'grass' : u < .93 ? 'bush' : 'dirt';
+      add(cat, x, y, .7 + R() * .55, R());
+    }
+    // aglomerados: 0–3 por célula (canteiro de flores, grupo de pedras, terra batida com seixos)
+    var nCl = Math.floor(R() * 3.2 * (.4 + decoNoise(seed + 3, X0 + DECO_CELL / 2, Y0 + DECO_CELL / 2, 900)));
+    for (var c = 0; c < nCl; c++) {
+      var ccx = X0 + R() * DECO_CELL, ccy = Y0 + R() * DECO_CELL, kind = R(), rank = R() * .6;
+      if (kind < .5) { var fid = pick('flower')[0], nf = 2 + Math.floor(R() * 5); for (var f = 0; f < nf; f++) { var a = R() * 6.283, d = Math.sqrt(R()) * 50; if (meadowAt(list, ccx + Math.cos(a) * d, ccy + Math.sin(a) * d * .6)) out.push({ id: R() < .75 ? fid : pick('flower')[0], x: ccx + Math.cos(a) * d, y: ccy + Math.sin(a) * d * .6, w: 0, h: 0, sc: .55 + R() * .4, flip: R() < .5, rot: (R() - .5) * .12, rank: rank + f * .04 }); } }
+      else if (kind < .78) { var ns = 1 + Math.floor(R() * 3); for (var t = 0; t < ns; t++) add('stone', ccx + (R() - .5) * 60, ccy + (R() - .5) * 26, t ? .45 + R() * .3 : .7 + R() * .4, rank + t * .05); add('grass', ccx + 14, ccy + 6, .6, rank + .1); }
+      else { add('dirt', ccx, ccy, .8 + R() * .5, rank); add('stone', ccx + (R() - .5) * 30, ccy + (R() - .3) * 10, .35 + R() * .2, rank + .05); }
+    }
+    out.forEach(function (it) { if (!it.w) { var m = DECO.flower.filter(function (q) { return q[0] === it.id; })[0]; it.w = m[1] * DECO_PX * it.sc; it.h = m[2] * DECO_PX * it.sc; } });
+    out.sort(function (a, b) { return a.y - b.y; });
+    return out;
+  }
+  function decoEvict() {
+    while (decoBytes > DECO_BUDGET && decoCells.size) { var k = decoCells.keys().next().value, e = decoCells.get(k); decoBytes -= e.bytes; decoCells.delete(k); }
+  }
+  /** Desenha a decoração do Campo nas células visíveis. Constrói no máximo ~6 ms de células por quadro;
+   *  enquanto isso, usa a versão em cache de outro zoom da mesma célula (se houver). */
+  function drawMeadowDeco(c, map, v, W, H, budgetMs) {
+    var strokes = map.strokes; if (!strokes.length || map.kind === 'hex') return;
+    var k = c.getTransform ? c.getTransform().a : 1, q = v.z * k; // px do canvas por unidade (resolução)
+    // LOD pelo zoom em px CSS (não muda com a densidade de pixels da tela): nada abaixo de 15%, tudo a partir de 80%
+    var frac = Math.max(0, Math.min(1, (v.z - .15) / .65)); frac = frac * frac * (3 - 2 * frac);
+    if (frac <= .02) return;
+    var lod = Math.ceil(frac * 8) / 8, r = Math.min(2, Math.max(.25, Math.pow(2, Math.round(Math.log2(Math.max(q, .25)))))); // ~1 px de célula por px de tela
+    var hasMeadow = false; for (var i = 0; i < strokes.length; i++) if (strokes[i].t === 'meadow') { hasMeadow = true; break; }
+    if (!hasMeadow) return;
+    var ver = map.id + '|' + strokes.length + '|' + (map._sv || 0);
+    if (decoSigs.ver !== ver) decoSigs = { ver: ver, cells: {} };
+    var cx0 = Math.floor(v.x / DECO_CELL), cy0 = Math.floor(v.y / DECO_CELL), cx1 = Math.floor((v.x + W / v.z) / DECO_CELL), cy1 = Math.floor((v.y + H / v.z) / DECO_CELL);
+    var t0 = performance.now(), pending = false, maxMs = budgetMs || 6, nDrawn = 0;
+    var vx0 = v.x - 40, vy0 = v.y - 40, vx1 = v.x + W / v.z + 40, vy1 = v.y + H / v.z + 40; // folga das peças que passam da borda
+    cx0 = Math.floor(vx0 / DECO_CELL); cy0 = Math.floor(vy0 / DECO_CELL); cx1 = Math.floor(vx1 / DECO_CELL); cy1 = Math.floor(vy1 / DECO_CELL);
+    for (var cy = cy0; cy <= cy1; cy++) for (var cx = cx0; cx <= cx1; cx++) {
+      // traços que tocam a célula (com folga pras peças que passam da borda) e assinatura deles
+      var ck = cx + ',' + cy, sig = decoSigs.cells[ck];
+      if (!sig) {
+        var bx0 = cx * DECO_CELL - 40, by0 = cy * DECO_CELL - 40, bx1 = bx0 + DECO_CELL + 80, by1 = by0 + DECO_CELL + 80, list = [], ids = [], any = false;
+        for (var j = 0; j < strokes.length; j++) { var b = strokeBox(strokes[j]); if (b[2] < bx0 || b[0] > bx1 || b[3] < by0 || b[1] > by1) continue; list.push(strokes[j]); ids.push(strokes[j].id + ':' + (strokes[j].p ? strokes[j].p.length : 0)); if (strokes[j].t === 'meadow') any = true; }
+        sig = decoSigs.cells[ck] = { list: list, key: any ? map.id + '|' + ck + '|' + ids.join(',') : '' };
+      }
+      if (!sig.key) continue;
+      var full = sig.key + '|' + r + '|' + lod + '|' + decoVer, e = decoCells.get(full);
+      if (!e) {
+        if (performance.now() - t0 < maxMs) {
+          var items = sig.items && sig.itemsKey === sig.key ? sig.items : (sig.items = decoCellItems(map, cx, cy, sig.list), sig.itemsKey = sig.key, sig.items);
+          var pad = 40, size = Math.ceil((DECO_CELL + pad * 2) * r), cv = document.createElement('canvas'); cv.width = cv.height = size;
+          var g = cv.getContext('2d'), X0 = cx * DECO_CELL - pad, Y0 = cy * DECO_CELL - pad, complete = true, drawn = 0;
+          g.setTransform(r, 0, 0, r, -X0 * r, -Y0 * r);
+          items.forEach(function (it) {
+            if (it.rank > lod || it.w * v.z < 2.5) return;
+            var im = decoImg(it.id); if (!im) { complete = false; return; }
+            g.save(); g.translate(it.x, it.y); g.rotate(it.rot); if (it.flip) g.scale(-1, 1);
+            g.drawImage(im, -it.w / 2, -it.h * .85, it.w, it.h); g.restore(); drawn++;
+          });
+          e = drawn ? { cv: cv, x: X0, y: Y0, s: DECO_CELL + pad * 2, bytes: size * size * 4 } : { empty: true, bytes: 0 }; // célula sem peça visível: nada a desenhar
+          if (!drawn) { cv.width = cv.height = 0; }
+          if (complete) { decoCells.set(full, e); decoBytes += e.bytes; decoEvict(); sig.last = e; }
+          else { pending = true; sig.last = e; }
+        } else { pending = true; e = sig.last; }
+      } else { decoCells.delete(full); decoCells.set(full, e); sig.last = e; } // LRU: usado agora
+      if (e && !e.empty) { var p = toScreen(e.x, e.y, v); c.drawImage(e.cv, p[0], p[1], e.s * v.z, e.s * v.z); nDrawn++; }
+    }
+    if (pending) requestDraw();
+    if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.decoCells = nDrawn; // medição (testes)
+  }
+
   /** Desenha o mapa inteiro (tela ou export). `opts.terrain` = canvas de cache já pronto (tela). */
   function drawScene(c, map, v, W, H, opts) {
     opts = opts || {};
@@ -2066,6 +2223,7 @@
       else if (opts.terrain) c.drawImage(opts.terrain, 0, 0, W, H);
       else { var off = document.createElement('canvas'); off.width = c.canvas.width; off.height = c.canvas.height; renderTerrainLayer(off, map, v, W, H); c.drawImage(off, 0, 0, W, H); }
     }
+    if (vis('terrain') && map.kind !== 'hex') drawMeadowDeco(c, map, v, W, H, opts.terrain ? 6 : 1e9); // tela: até ~6 ms de células novas por quadro; exportação: tudo
     if (vis('decor')) drawSurfaceGrid(c, map, S, v, W, H);
     var sel = opts.selected || {};
     if (vis('regions')) drawRegions(c, map, S, v, sel.type === 'region' ? sel.id : null);
