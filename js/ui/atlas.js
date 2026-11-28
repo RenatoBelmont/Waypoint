@@ -117,7 +117,7 @@
   };
   // Caminhos no estilo do Map Scribe: rio (azul com contorno), estrada (tracejado marrom), rota
   // (tracinhos vermelhos) e fronteira (traço-ponto). `trail` guarda a rota (id antigo, mesmos dados).
-  var PATH_KINDS = { river: 'Rio', road: 'Estrada', trail: 'Rota', border: 'Fronteira', canyon: 'Cânion', range: 'Cordilheira', range2: 'Cordilheira verde' };
+  var PATH_KINDS = { river: 'Rio', road: 'Estrada', trail: 'Rota', border: 'Fronteira' };
   /** Desenha o traço de um caminho já com o caminho (path) montado no contexto. `u` = px por unidade
    *  base (cresce com o zoom, com piso pra continuar visível de longe). */
   function strokePathKind(c, kind, u) {
@@ -128,9 +128,6 @@
       c.strokeStyle = 'rgba(160,200,214,.55)'; c.lineWidth = 3 * u; c.stroke();
     } else if (kind === 'trail') {
       c.strokeStyle = '#9b3a2e'; c.lineWidth = 4.5 * u; c.setLineDash([7 * u, 11 * u]); c.stroke();
-    } else if (kind === 'canyon') { // prévia enquanto desenha; o cânion de verdade sai ao soltar
-      c.strokeStyle = 'rgba(52,34,22,.85)'; c.lineWidth = 0.8 * CANYON_W * u / 2; c.stroke();
-      c.strokeStyle = 'rgba(176,146,104,.9)'; c.lineWidth = 0.65 * CANYON_W * u / 2; c.stroke();
     } else if (kind === 'range' || kind === 'range2') { // prévia; as montanhas entram ao soltar
       c.strokeStyle = kind === 'range' ? 'rgba(150,100,70,.55)' : 'rgba(120,130,70,.55)'; c.lineWidth = 60 * u; c.stroke();
     } else if (kind === 'border') {
@@ -147,7 +144,6 @@
       river: '<path d="' + d + '" stroke="#2b3a40" stroke-width="7" fill="none" stroke-linecap="round"/><path d="' + d + '" stroke="#5b8ea6" stroke-width="4.4" fill="none" stroke-linecap="round"/>',
       road: '<path d="' + d + '" stroke="#6b4a2b" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="7 5"/>',
       trail: '<path d="' + d + '" stroke="#9b3a2e" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="2.6 4"/>',
-      canyon: '<path d="' + d + '" stroke="#34221a" stroke-width="9" fill="none" stroke-linecap="round"/><path d="' + d + '" stroke="#96704f" stroke-width="7" fill="none" stroke-linecap="round"/><path d="' + d + '" stroke="#b09268" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
       range: '<path d="M2 17 L9 8 L13 12 L19 3 L26 13 L31 9 L37 15 L41 11 L46 17 Z" fill="#c99a78" stroke="#6e4a35" stroke-width="1.2" stroke-linejoin="round"/><path d="M17 5 L19 3 L21.5 7 L19 6 Z" fill="#fff"/>',
       range2: '<path d="M2 17 L9 8 L13 12 L19 3 L26 13 L31 9 L37 15 L41 11 L46 17 Z" fill="#a9a36c" stroke="#5c5a33" stroke-width="1.2" stroke-linejoin="round"/>',
       border: '<path d="' + d + '" stroke="#8f4652" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-dasharray="8 5 0.1 5"/>',
@@ -155,9 +151,10 @@
     return '<svg viewBox="0 0 48 20" width="48" height="20" aria-hidden="true">' + st + '</svg>';
   }
   /** Botões dos tipos de caminho lado a lado. attr = atributo de dado do botão; cur = tipo marcado. */
-  function pathKindButtons(attr, cur) {
-    return '<span class="at-pathkinds" role="group" aria-label="Tipo de caminho">' + Object.keys(PATH_KINDS).map(function (k) {
-      return '<button type="button" class="at-pathkind' + (k === cur ? ' at-pathkind-on' : '') + '" ' + attr + '="' + k + '" aria-pressed="' + (k === cur) + '" title="' + PATH_KINDS[k] + '">' + pathKindSvg(k) + '<span>' + PATH_KINDS[k] + '</span></button>';
+  function pathKindButtons(attr, cur, kinds) {
+    kinds = kinds || PATH_KINDS;
+    return '<span class="at-pathkinds" role="group" aria-label="Tipo">' + Object.keys(kinds).map(function (k) {
+      return '<button type="button" class="at-pathkind' + (k === cur ? ' at-pathkind-on' : '') + '" ' + attr + '="' + k + '" aria-pressed="' + (k === cur) + '" title="' + kinds[k] + '">' + pathKindSvg(k) + '<span>' + kinds[k] + '</span></button>';
     }).join('') + '</span>';
   }
 
@@ -169,12 +166,13 @@
     stamp: { label: 'Carimbo', icon: 'stamp', key: 's', hint: 'Clique pra carimbar · com "Espalhar", arraste pra semear vários' },
     text: { label: 'Rótulo', icon: 'type', key: 't', hint: 'Clique e digite · Enter confirma · ajuste estilo e curva no painel' },
     region: { label: 'Região', icon: 'pentagon', key: 'r', hint: 'Clique ponto a ponto · duplo clique ou Enter fecha · Esc cancela' },
+    relief: { label: 'Relevo', icon: 'mountain', key: 'm', hint: 'Desenhe o traço da cordilheira (Pencil ou mouse ponto a ponto) · as montanhas se montam sozinhas · ajuste a densidade na barra' },
     path: { label: 'Caminho', icon: 'route', key: 'p', hint: 'Mouse: clique ponto a ponto · duplo clique ou Enter termina · Esc cancela · iPad: desenhe com a Pencil' },
   };
   TOOLS.decal = { label: 'Pincel de carimbo', icon: 'spray-can', key: 'd', hint: 'Arraste pra carimbar a imagem ao longo do traço · cristas e margens seguem a direção em que você desenha' };
   TOOLS.tile = { label: 'Pintar peça', icon: 'paintbrush', key: 'b', hint: 'Clique ou arraste pra pintar hexágonos com a peça escolhida · ajuste o raio na barra' };
   TOOLS.fill = { label: 'Balde', icon: 'paint-bucket', key: 'g', hint: 'Preenche a área contígua de hexágonos iguais com a peça escolhida' };
-  var TOOL_ORDER = ['select', 'pan', 'brush', 'fill', 'eraser', 'stamp', 'text', 'region', 'path'];
+  var TOOL_ORDER = ['select', 'pan', 'brush', 'fill', 'eraser', 'stamp', 'relief', 'text', 'region', 'path'];
   var HEX_TOOL_ORDER = ['select', 'pan', 'tile', 'fill', 'eraser', 'stamp', 'text', 'region', 'path'];
   function toolOrder() { var m = activeMap(); return m && m.kind === 'hex' ? HEX_TOOL_ORDER : TOOL_ORDER; }
   function toolHint(t) {
@@ -185,7 +183,7 @@
   }
   // No mapa livre o G continua sendo "grade"; o balde fica no K.
   function keyOf(t) { var m = activeMap(); return (t === 'fill' && !(m && m.kind === 'hex')) ? 'k' : TOOLS[t].key; }
-  var TOOL_LAYER = { brush: 'terrain', decal: 'terrain', eraser: 'terrain', tile: 'terrain', fill: 'terrain', stamp: 'stamps', text: 'labels', region: 'regions', path: 'paths' };
+  var TOOL_LAYER = { brush: 'terrain', decal: 'terrain', eraser: 'terrain', tile: 'terrain', fill: 'terrain', stamp: 'stamps', text: 'labels', region: 'regions', path: 'paths', relief: 'paths' };
   var LAYER_LABELS = { terrain: 'Terreno', structure: 'Estrutura radial', regions: 'Regiões', paths: 'Caminhos', stamps: 'Carimbos', labels: 'Rótulos', decor: 'Grade e rosa dos ventos' };
   var SECTOR_COLORS = ['#f59e0b', '#10b981', '#8b5cf6', '#3b82f6', '#ec4899', '#14b8a6', '#f43f5e', '#84cc16', '#06b6d4', '#a855f7'];
   var STAMP_UNIT = 24; // unidades de mundo por "1" do desenho do carimbo (escala 1)
@@ -264,7 +262,7 @@
   var root, atlas, onChange, projectType;
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
-  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
+  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', rangeKind: 'range', rangeDensity: 1, regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
   var draft = null; // { type: 'stroke'|'region'|'path', pts: [] , item }
   var drag = null, spaceDown = false, history = {}, textEdit = null;
@@ -1639,22 +1637,14 @@
     });
   }
 
-  // ---------- Cânion procedural (teste v3.12) ----------
-  // O usuário desenha só o caminho; o cânion sai inteiro do código: borda irregular, paredes com
-  // luz (vinda de cima à esquerda) e sombra, patamares, hachuras de penhasco, fundo de areia e pontas
-  // que se fecham. Fica num canvas em coordenadas de mundo, refeito só quando o caminho, a largura
-  // ou a resolução (zoom em potências de 2) mudam.
-  var CANYON_W = 110, canyonCache = {};
-  function canyonNoise(seed) {
-    var r = rng(seed), v = [];
-    for (var i = 0; i < 512; i++) v.push(r() * 2 - 1);
-    return function (x) {
-      var i0 = Math.floor(x), t = x - i0, a = v[i0 & 511], b = v[(i0 + 1) & 511];
-      t = t * t * (3 - 2 * t); return a + (b - a) * t;
-    };
-  }
+  // ---------- Relevo: cordilheiras (peças desenhadas espalhadas ao longo do traço) ----------
+  // Arte em assets/cordilheira/<conjunto>/: principais (main), preenchimento (fill), pontas (tip,
+  // inicio, fim), detalhes (det) e trechos alternativos (alt), recortadas no contorno; [nome, l, a] em px
+  // da arte original. assets/cordilheira/base/ é comum aos dois conjuntos e faz a transição com o
+  // terreno: manchas de grama por baixo (gnd), morros gramados no pé das montanhas (foot) e
+  // vegetação solta na borda (veg).
   /** Linha central suavizada (como o traço do caminho) e reamostrada a cada `step` unidades. */
-  function canyonCenter(pts, step) {
+  function pathCenter(pts, step) {
     var q = [], i;
     for (i = 0; i < pts.length; i += 2) q.push([pts[i], pts[i + 1]]);
     for (var it = 0; it < 3 && q.length > 2; it++) { // Chaikin
@@ -1672,128 +1662,11 @@
     if (Math.hypot(last[0] - lo[0], last[1] - lo[1]) > step * .3) out.push(last);
     return out;
   }
-  function canyonGeom(pa) {
-    var W = pa.w || CANYON_W, step = 3, c = canyonCenter(pa.pts, step), n = c.length;
-    if (n < 3) return null;
-    var seed = hashStr(pa.id), nW = canyonNoise(seed), nL = canyonNoise(seed + 11), nR = canyonNoise(seed + 23),
-      nF = canyonNoise(seed + 37), nT = canyonNoise(seed + 51), nM = canyonNoise(seed + 67), R = rng(seed + 3);
-    var L = (n - 1) * step, endLen = Math.min(L * .3, W * 1.6);
-    // ravinas laterais: entalhes que avançam no planalto (o que faz parecer cânion e não vala)
-    var rav = [];
-    for (var s0 = W * (.8 + R() * .6); s0 < L - W * .8; s0 += W * (.8 + R() * 1.1)) rav.push({ s: s0, side: R() < .5 ? 1 : -1, d: W * (.14 + R() * .26), w: W * (.38 + R() * .3) });
-    function ravAt(s, side) {
-      var t = 0; rav.forEach(function (q) { if (q.side !== side) return; var x = Math.abs(s - q.s) / q.w; if (x < 1) t = Math.max(t, q.d * (.5 + .5 * Math.cos(Math.PI * x))); }); return t;
-    }
-    var g = { W: W, n: n, rimL: [], rimR: [], flL: [], flR: [], ter: [[], [], [], []], nx: [], ny: [], seed: seed, rav: [] };
-    for (var i = 0; i < n; i++) {
-      var a = c[Math.max(0, i - 2)], b = c[Math.min(n - 1, i + 2)], tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
-      tx /= tl; ty /= tl;
-      var nx = -ty, ny = tx, s = i * step;
-      var e = Math.min(s, L - s) / endLen, taper = e >= 1 ? 1 : Math.sqrt(Math.max(0, e)) * (1.5 - .5 * e);
-      var hw = W / 2 * (1 + .4 * nW(s / (W * 1.4)) + .14 * nW(s / (W * .45) + 200)) * Math.max(.04, taper);
-      var jl = hw * (1 + .12 * nL(s / 14) + .07 * nL(s / 4.5 + 300)) + ravAt(s, 1) * taper,
-        jr = hw * (1 + .12 * nR(s / 14) + .07 * nR(s / 4.5 + 300)) + ravAt(s, -1) * taper;
-      var mid = hw * .3 * nM(s / (W * .9)) * taper; // o fundo serpenteia entre as paredes
-      var fw = hw * (.26 + .08 * nF(s / 20)) * Math.max(0, Math.min(1, e * 1.6 - .25)); // o fundo some antes da borda: a ponta se fecha
-      var cx = c[i][0], cy = c[i][1];
-      g.rimL.push([cx + nx * jl, cy + ny * jl]); g.rimR.push([cx - nx * jr, cy - ny * jr]);
-      g.flL.push([cx + nx * (mid + fw), cy + ny * (mid + fw)]); g.flR.push([cx + nx * (mid - fw), cy + ny * (mid - fw)]);
-      g.nx.push(nx); g.ny.push(ny);
-      // estratos: 2 linhas por parede, a ~35% e ~65% da borda ao fundo, cada uma com tremido próprio
-      [.35, .65].forEach(function (f, k) {
-        var j = f + .07 * nT(s / 11 + k * 90), j2 = f + .07 * nT(s / 11 + k * 90 + 400), lo = g.rimL[i], fl = g.flL[i], ro = g.rimR[i], fr = g.flR[i];
-        g.ter[k].push([lo[0] + (fl[0] - lo[0]) * j, lo[1] + (fl[1] - lo[1]) * j]);
-        g.ter[k + 2].push([ro[0] + (fr[0] - ro[0]) * j2, ro[1] + (fr[1] - ro[1]) * j2]);
-      });
-    }
-    // vinco de cada ravina: do fundo até a ponta do entalhe
-    rav.forEach(function (q) { var i = Math.round(q.s / step); if (i > 0 && i < n) g.rav.push([q.side > 0 ? g.flL[i] : g.flR[i], q.side > 0 ? g.rimL[i] : g.rimR[i]]); });
-    var xs = [], ys = [];
-    g.rimL.concat(g.rimR).forEach(function (p) { xs.push(p[0]); ys.push(p[1]); });
-    var pad = 14;
-    g.bx = Math.min.apply(null, xs) - pad; g.by = Math.min.apply(null, ys) - pad;
-    g.bw = Math.max.apply(null, xs) + pad - g.bx; g.bh = Math.max.apply(null, ys) + pad - g.by;
-    return g;
-  }
-  function polyLine(c, a, close) { c.moveTo(a[0][0], a[0][1]); for (var i = 1; i < a.length; i++) c.lineTo(a[i][0], a[i][1]); if (close) c.closePath(); }
-  function mixRGB(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
-  function rgbStr(a) { return 'rgb(' + Math.round(a[0]) + ',' + Math.round(a[1]) + ',' + Math.round(a[2]) + ')'; }
-  function renderCanyon(g, r) {
-    var cv = document.createElement('canvas');
-    cv.width = Math.max(1, Math.ceil(g.bw * r)); cv.height = Math.max(1, Math.ceil(g.bh * r));
-    var c = cv.getContext('2d'), u = 1 / r, n = g.n, R = rng(g.seed + 5);
-    c.setTransform(r, 0, 0, r, -g.bx * r, -g.by * r); c.lineJoin = 'round'; c.lineCap = 'round';
-    var LX = -.6, LY = -.8; // direção de onde vem a luz (cima/esquerda)
-    var WALL = [184, 128, 86], LIT = [236, 204, 158], DARK = [112, 70, 48], INK = 'rgba(64,40,26,';
-    var BANDS = [1.04, .93, .84]; // estratos: cada faixa da parede um pouco mais escura que a de cima
-    var outline = g.rimL.concat(g.rimR.slice().reverse());
-    c.beginPath(); polyLine(c, outline, true); c.strokeStyle = 'rgba(90,60,30,.13)'; c.lineWidth = 10; c.stroke();
-    c.fillStyle = rgbStr(WALL); c.fill();
-    function wall(rim, t1, t2, fl, side) {
-      var rows = [rim, t1, t2, fl];
-      for (var i = 0; i < n - 1; i++) {
-        var fx = -g.nx[i] * side, fy = -g.ny[i] * side; // a parede olha pro meio do cânion
-        var d = fx * LX + fy * LY, base = d > 0 ? mixRGB(WALL, LIT, d * .8) : mixRGB(WALL, DARK, -d * .9);
-        for (var k = 0; k < 3; k++) {
-          var A = rows[k], B = rows[k + 1], col = rgbStr([base[0] * BANDS[k], base[1] * BANDS[k], base[2] * BANDS[k]]);
-          c.beginPath(); c.moveTo(A[i][0], A[i][1]); c.lineTo(A[i + 1][0], A[i + 1][1]); c.lineTo(B[i + 1][0], B[i + 1][1]); c.lineTo(B[i][0], B[i][1]); c.closePath();
-          c.fillStyle = col; c.fill(); c.strokeStyle = col; c.lineWidth = u * 1.2; c.stroke();
-        }
-      }
-    }
-    wall(g.rimL, g.ter[0], g.ter[1], g.flL, 1); wall(g.rimR, g.ter[2], g.ter[3], g.flR, -1);
-    var rock = wcImage('rock');
-    if (rock) {
-      c.save(); c.beginPath(); polyLine(c, outline, true); c.clip();
-      var pat = c.createPattern(rock, 'repeat');
-      if (pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([.3, 0, 0, .3, 0, 0]));
-      c.globalCompositeOperation = 'multiply'; c.globalAlpha = .4; c.fillStyle = pat; c.fillRect(g.bx, g.by, g.bw, g.bh); c.restore();
-    }
-    // hachuras de penhasco: da borda descendo, mais densas e escuras do lado da sombra
-    function hatch(rim, fl, side) {
-      for (var i = 1; i < n - 1; i++) {
-        var fx = -g.nx[i] * side, fy = -g.ny[i] * side, d = fx * LX + fy * LY;
-        if (R() > (d > 0 ? .35 : .75)) continue;
-        var len = .2 + R() * .45, wob = (R() - .5) * 2;
-        var ax = rim[i][0], ay = rim[i][1], bx = ax + (fl[i][0] - ax) * len, by = ay + (fl[i][1] - ay) * len;
-        c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo((ax + bx) / 2 + wob, (ay + by) / 2 + wob, bx, by);
-        c.strokeStyle = INK + (d > 0 ? .2 : .42) + ')'; c.lineWidth = d > 0 ? .6 : .9; c.stroke();
-      }
-    }
-    hatch(g.rimL, g.flL, 1); hatch(g.rimR, g.flR, -1);
-    g.ter.forEach(function (t) { c.beginPath(); polyLine(c, t, false); c.strokeStyle = INK + '.3)'; c.lineWidth = .8; c.stroke(); });
-    g.rav.forEach(function (q) {
-      c.beginPath(); c.moveTo(q[0][0], q[0][1]); c.lineTo(q[1][0] + (q[0][0] - q[1][0]) * .12, q[1][1] + (q[0][1] - q[1][1]) * .12);
-      c.strokeStyle = INK + '.55)'; c.lineWidth = 1.1; c.stroke();
-    });
-    // fundo: areia, com faixa de sombra junto à parede que fica no escuro
-    var floor = g.flL.concat(g.flR.slice().reverse());
-    c.beginPath(); polyLine(c, floor, true); c.fillStyle = 'rgb(206,176,132)'; c.fill();
-    var sand = wcImage('sand');
-    if (sand) {
-      c.save(); c.clip(); var sp = c.createPattern(sand, 'repeat');
-      if (sp.setTransform && typeof DOMMatrix !== 'undefined') sp.setTransform(new DOMMatrix([.3, 0, 0, .3, 0, 0]));
-      c.globalCompositeOperation = 'multiply'; c.globalAlpha = .35; c.fillStyle = sp; c.fillRect(g.bx, g.by, g.bw, g.bh); c.restore();
-    }
-    c.save(); c.beginPath(); polyLine(c, floor, true); c.clip();
-    [[g.flL, 1], [g.flR, -1]].forEach(function (w) {
-      var side = w[1], dd = 0; for (var i = 0; i < n; i++) dd += -g.nx[i] * side * LX + -g.ny[i] * side * LY;
-      if (dd < 0) { c.beginPath(); polyLine(c, w[0], false); c.strokeStyle = 'rgba(80,50,30,.28)'; c.lineWidth = 6; c.stroke(); }
-    });
-    c.restore();
-    c.beginPath(); polyLine(c, floor, true); c.strokeStyle = INK + '.35)'; c.lineWidth = .8; c.stroke();
-    c.beginPath(); polyLine(c, outline, true); c.strokeStyle = INK + '.85)'; c.lineWidth = 1.4; c.stroke();
-    return cv;
-  }
-
-  // ---------- Cordilheira (peças desenhadas espalhadas ao longo do caminho) ----------
-  // Arte em assets/cordilheira/<conjunto>/: principais (main), preenchimento (fill), pontas (tip,
-  // inicio, fim), detalhes (det) e trechos alternativos (alt), recortadas no contorno; [nome, l, a] em px.
-  // Ao longo do caminho: espinha de peças principais (menores e de preenchimento perto das pontas),
-  // flancos de preenchimento dos dois lados e detalhes no pé; tudo desenhado de trás pra frente
-  // (pela base) pra sobrepor como vista 3/4. As peças não giram nem espelham: a luz da arte vem da esquerda.
   var RANGE_SETS = {"1":{"det":[["det_01",229,86],["det_02",224,73],["det_03",190,72],["det_04",204,95]],"tip":[["tip_01",239,88],["tip_02",254,103],["tip_03",238,59]],"fim":[["fim_01",295,78]],"inicio":[["inicio_01",303,101]],"fill":[["fill_01",239,83],["fill_02",266,99],["fill_03",245,89],["fill_04",240,89],["fill_05",211,80],["fill_06",222,69]],"main":[["main_01",457,193],["main_02",362,165],["main_03",331,204],["main_04",330,179],["main_05",390,161],["main_06",318,153],["main_07",382,153],["main_08",361,159]],"alt":[["alt_01",403,101],["alt_02",422,107]]},"2":{"det":[["det_01",213,79],["det_02",163,76],["det_03",180,101],["det_04",197,130]],"tip":[["tip_01",170,61],["tip_02",210,84],["tip_03",236,128]],"fill":[["fill_01",249,77],["fill_02",236,93],["fill_03",252,99],["fill_04",227,96],["fill_05",250,87],["fill_06",221,83]],"main":[["main_01",419,181],["main_02",344,156],["main_03",398,187],["main_04",318,175],["main_05",363,143],["main_06",392,150],["main_07",444,138],["main_08",327,147]],"alt":[["alt_01",566,152],["alt_02",567,140]]}};
-  var RANGE_KIND_SET = { range: '1', range2: '2' }, RANGE_PX = 0.55, rangeImgs = {}, rangeVer = 0;
+  var RANGE_BASE = {"gnd":[["gnd_01",1459,341],["gnd_02",821,352],["gnd_03",770,327],["gnd_04",819,331],["gnd_05",804,341]],"foot":[["foot_01",258,128],["foot_02",280,128],["foot_03",293,128],["foot_04",297,128],["foot_05",317,150],["foot_06",239,99]],"veg":[["veg_01",186,64],["veg_02",164,72],["veg_03",164,82],["veg_04",159,66],["veg_05",187,80],["veg_06",102,106],["veg_07",193,110],["veg_08",206,95]]};
+  var RELIEF_KINDS = { range: 'Cordilheira', range2: 'Cordilheira verde' };
+  var RANGE_KIND_SET = { range: '1', range2: '2' }, RANGE_PX = 0.55, rangeImgs = {}, rangeVer = 0, reliefCache = {};
+  function isRelief(kind) { return !!RANGE_KIND_SET[kind]; }
   function rangeImg(set, id) {
     var k = set + '/' + id, e = rangeImgs[k];
     if (!e) {
@@ -1803,41 +1676,53 @@
     }
     return e.ok ? e.img : null;
   }
+  /** Monta a cordilheira (só geometria; as imagens entram em renderRange). `pa.d` = densidade (1 = padrão).
+   *  As peças ficam sempre de pé (arte 3/4, luz da esquerda): o traço só diz por onde a serra passa.
+   *  Camadas, de baixo pra cima: manchas de grama (transição com o terreno), morros do pé, e então
+   *  montanhas, preenchimento e vegetação ordenados pela base — fileira de picos atrás, espinha no
+   *  meio, morros e plantas na frente. */
   function rangeGeom(pa) {
-    var set = RANGE_KIND_SET[pa.kind], M = RANGE_SETS[set], step = 4, c = canyonCenter(pa.pts, step), n = c.length;
+    var set = RANGE_KIND_SET[pa.kind], M = RANGE_SETS[set], step = 4, c = pathCenter(pa.pts, step), n = c.length;
     if (n < 2) return null;
+    var D = Math.max(.4, Math.min(2, Number(pa.d) || 1)), P = Math.min(1, D);
     var R = rng(hashStr(pa.id)), L = (n - 1) * step, items = [], last = {};
     function at(s) {
       // tangente numa janela larga (~±40 unidades): espaçamento e lados estáveis nas curvas
       var i = Math.max(0, Math.min(n - 1, Math.round(s / step))), a = c[Math.max(0, i - 10)], b = c[Math.min(n - 1, i + 10)];
       var tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
-      tx /= tl; ty /= tl;
-      return { x: c[i][0], y: c[i][1], tx: tx, ty: ty };
+      return { x: c[i][0], y: c[i][1], tx: tx / tl, ty: ty / tl };
     }
-    function pick(cat) {
-      var arr = M[cat] || M.tip, j = Math.floor(R() * arr.length);
-      if (arr.length > 1 && j === last[cat]) j = (j + 1) % arr.length;
-      last[cat] = j; return arr[j];
+    function pick(lib, cat) {
+      var arr = lib[cat] || lib.tip, j = Math.floor(R() * arr.length), lk = (lib === RANGE_BASE ? 'b' : '') + cat;
+      if (arr.length > 1 && j === last[lk]) j = (j + 1) % arr.length;
+      last[lk] = j; return arr[j];
     }
     function prof(s) { return L < 200 ? 1 : .72 + .28 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, s / L))), .6); }
-    // As peças ficam sempre de pé (a arte é 3/4, luz da esquerda): o traço só diz por onde a serra
-    // passa. A continuidade vem da sobreposição: fileira de picos atrás, espinha no meio e morros,
-    // árvores e rochas na frente, tudo desenhado pela base (de trás pra frente).
-    // off > 0 = pra frente (lado do traço voltado pra baixo da tela), off < 0 = pra trás.
-    function put(cat, s, off, mul) {
-      var pc = pick(cat), q = at(s), sc = RANGE_PX * mul * (.85 + R() * .35) * prof(s);
+    // off > 0 = pra frente (lado do traço voltado pra baixo da tela), off < 0 = pra trás
+    function put(cat, s, off, mul, layer) {
+      var base = cat === 'gnd' || cat === 'foot' || cat === 'veg', pc = pick(base ? RANGE_BASE : M, cat), q = at(s);
+      var sc = RANGE_PX * mul * (.85 + R() * .35) * prof(s);
       var fx = -q.ty, fy = q.tx; if (fy < 0 || (fy === 0 && fx < 0)) { fx = -fx; fy = -fy; }
-      var it = { id: pc[0], w: pc[1] * sc, h: pc[2] * sc, x: q.x + fx * off + (R() - .5) * 8, y: q.y + fy * off + (R() - .5) * 8, rot: 0 };
+      var it = { set: base ? 'base' : set, id: pc[0], w: pc[1] * sc, h: pc[2] * sc, ay: cat === 'gnd' ? .55 : .86, L: layer || 2,
+        x: q.x + fx * off + (R() - .5) * 8, y: q.y + fy * off + (R() - .5) * 8 };
       items.push(it); return { it: it, q: q };
     }
     /** Passo ao longo do traço pra próxima peça encostar nesta: na horizontal pela largura, na
      *  vertical pela faixa da base (as montanhas se empilham como fileiras em 3/4). */
     function stepFor(it, q, k) {
-      var ex = it.w * k, ey = it.h * k * .8;
-      return Math.max(12, 1 / Math.sqrt(Math.pow(q.tx / ex, 2) + Math.pow(q.ty / ey, 2)));
+      var ex = it.w * k / D, ey = it.h * k * .8 / D;
+      return Math.max(10, 1 / Math.sqrt(Math.pow(q.tx / ex, 2) + Math.pow(q.ty / ey, 2)));
     }
-    var mainW = 360 * RANGE_PX, s = 0, e, cat, r0;
-    // espinha (peças principais, menores nas pontas)
+    var mainW = 360 * RANGE_PX, s, e, cat, r0;
+    // 0) transição com o terreno: manchas de grama de ponta a ponta, por baixo de tudo
+    for (s = 0; s <= L; ) { r0 = put('gnd', s, mainW * (.04 + (R() - .5) * .08), .46, 0); s += Math.max(20, stepFor(r0.it, r0.q, .45) * D); }
+    // 1) morros gramados no pé: na frente da espinha e, mais esparsos, atrás
+    for (s = mainW * .1; s < L - mainW * .05; ) {
+      r0 = put('foot', s, mainW * (.06 + R() * .08), .9, 1);
+      if (R() < .5 * P) put('foot', s + (R() - .5) * mainW * .4, -mainW * (.14 + R() * .08), .8, 1);
+      s += stepFor(r0.it, r0.q, .55 + R() * .2);
+    }
+    // 2) espinha (peças principais, menores nas pontas)
     r0 = put(M.inicio ? 'inicio' : 'tip', 0, 0, .9); s = stepFor(r0.it, r0.q, .45);
     while (s < L - 30) {
       e = s / L; cat = (e < .08 || e > .92) ? 'fill' : (R() < .12 ? 'alt' : 'main');
@@ -1850,19 +1735,23 @@
       r0 = put(R() < .8 ? 'main' : 'fill', s, -mainW * (.16 + R() * .1), .82);
       s += stepFor(r0.it, r0.q, .95 + R() * .5);
     }
-    // frente: morros de preenchimento no pé e, mais à frente, árvores e rochas soltas
+    // frente: morros de preenchimento, e mais à frente vegetação e rochas soltas (sobe pro terreno)
     for (s = mainW * .2; s < L - mainW * .15; ) {
       r0 = put('fill', s, mainW * (.12 + R() * .1), .78);
-      if (R() < .45) put('det', s + (R() - .5) * mainW * .4, mainW * (.24 + R() * .12), .75);
+      if (R() < .7 * P) put('veg', s + (R() - .5) * mainW * .5, mainW * (.26 + R() * .16), .8);
+      if (R() < .2 * P) put('det', s + (R() - .5) * mainW * .4, mainW * (.3 + R() * .12), .72);
       s += stepFor(r0.it, r0.q, .75 + R() * .5);
     }
-    items.sort(function (a, b) { return a.y - b.y; });
+    // vegetação também atrás e nas pontas, pra a serra não terminar seca
+    for (s = 0; s <= L; s += mainW * (.5 + R() * .5) / D) if (R() < .45 * P) put('veg', s, -mainW * (.3 + R() * .12), .7);
+    put('veg', -mainW * .05, mainW * .1, .75); if (L > 60) put('veg', L + mainW * .05, mainW * .1, .75);
+    items.sort(function (a, b) { return a.L - b.L || a.y - b.y; });
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     items.forEach(function (it) {
-      var rr = Math.hypot(it.w / 2, it.h * .86); // raio que cobre a peça em qualquer inclinação
-      x0 = Math.min(x0, it.x - rr); x1 = Math.max(x1, it.x + rr); y0 = Math.min(y0, it.y - rr); y1 = Math.max(y1, it.y + rr);
+      x0 = Math.min(x0, it.x - it.w / 2); x1 = Math.max(x1, it.x + it.w / 2);
+      y0 = Math.min(y0, it.y - it.h * it.ay); y1 = Math.max(y1, it.y + it.h * (1 - it.ay));
     });
-    return { set: set, items: items, bx: x0 - 4, by: y0 - 4, bw: x1 - x0 + 8, bh: y1 - y0 + 8 };
+    return { items: items, bx: x0 - 4, by: y0 - 4, bw: x1 - x0 + 8, bh: y1 - y0 + 8 };
   }
   function renderRange(g, r) {
     var cv = document.createElement('canvas');
@@ -1870,25 +1759,25 @@
     var c = cv.getContext('2d'), all = true;
     c.setTransform(r, 0, 0, r, -g.bx * r, -g.by * r); c.imageSmoothingQuality = 'high';
     g.items.forEach(function (it) {
-      var im = rangeImg(g.set, it.id);
+      var im = rangeImg(it.set, it.id);
       if (!im) { all = false; return; }
-      // base da peça (86% da altura) sobre o caminho, inclinada junto com o traço
-      c.save(); c.translate(it.x, it.y); c.rotate(it.rot); c.drawImage(im, -it.w / 2, -it.h * .86, it.w, it.h); c.restore();
+      c.globalAlpha = it.L === 0 ? .7 : 1; // manchas de grama um pouco transparentes: o terreno aparece por baixo
+      c.drawImage(im, it.x - it.w / 2, it.y - it.h * it.ay, it.w, it.h); // base da peça sobre o caminho
     });
     cv.complete = all;
     return cv;
   }
-  /** Desenha um caminho gerado (cânion, cordilheira) na tela; `k` = px de tela por px CSS. */
-  function drawCanyon(c, pa, v, k) {
-    var canyon = pa.kind === 'canyon', key = pa.kind + '|' + pa.pts.join(',') + '|' + (pa.w || 0), e = canyonCache[pa.id];
-    if (!e || e.key !== key) { e = canyonCache[pa.id] = { key: key, g: canyon ? canyonGeom(pa) : rangeGeom(pa), cv: null, r: 0, tex: '' }; }
+  /** Desenha um relevo na tela (canvas em coordenadas de mundo, refeito só quando o traço, a
+   *  densidade, as imagens carregadas ou a resolução — zoom em potências de 2 — mudam). `k` = px de tela por px CSS. */
+  function drawRelief(c, pa, v, k) {
+    var key = pa.kind + '|' + pa.pts.join(',') + '|' + (pa.d || 1), e = reliefCache[pa.id];
+    if (!e || e.key !== key) { e = reliefCache[pa.id] = { key: key, g: rangeGeom(pa), cv: null, r: 0, tex: '' }; }
     var g = e.g; if (!g) return;
-    var want = v.z * k, tex = canyon ? (wcImage('rock') ? 1 : 0) + '' + (wcImage('sand') ? 1 : 0) : (e.cv && e.cv.complete ? e.tex : 'v' + rangeVer);
-    var r = Math.pow(2, Math.ceil(Math.log2(Math.max(want, 1 / 16))));
-    if (!canyon) r = Math.min(r, 4); // a arte da cordilheira tem ~2,4 px por unidade: mais que 4× não ganha nitidez
-    var maxR = Math.sqrt(6e6 / (g.bw * g.bh)); // teto de ~24 MB por caminho (memória do iPad)
+    var tex = e.cv && e.cv.complete ? e.tex : 'v' + rangeVer;
+    var r = Math.min(4, Math.pow(2, Math.ceil(Math.log2(Math.max(v.z * k, 1 / 16))))); // a arte tem ~2 px por unidade: mais que 4× não ganha nitidez
+    var maxR = Math.sqrt(6e6 / (g.bw * g.bh)); // teto de ~24 MB por relevo (memória do iPad)
     r = Math.min(r, Math.max(1 / 16, Math.pow(2, Math.floor(Math.log2(maxR)))));
-    if (!e.cv || e.r !== r || e.tex !== tex) { var t0 = performance.now(); e.cv = canyon ? renderCanyon(g, r) : renderRange(g, r); e.r = r; e.tex = tex; if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.lastCanyonMs = Math.round(performance.now() - t0); }
+    if (!e.cv || e.r !== r || e.tex !== tex) { var t0 = performance.now(); e.cv = renderRange(g, r); e.r = r; e.tex = tex; if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.lastReliefMs = Math.round(performance.now() - t0); }
     var p = toScreen(g.bx, g.by, v);
     c.drawImage(e.cv, p[0], p[1], g.bw * v.z, g.bh * v.z);
   }
@@ -1900,7 +1789,7 @@
       for (var i = 0; i < pa.pts.length; i += 2) { var p = toScreen(pa.pts[i], pa.pts[i + 1], v); pts.push(p[0], p[1]); }
       c.save();
       var z = v.z, u = Math.max(0.35, 2 * z);
-      if (pa.kind === 'canyon' || RANGE_KIND_SET[pa.kind]) drawCanyon(c, pa, v, dk);
+      if (isRelief(pa.kind)) drawRelief(c, pa, v, dk);
       else { drawPathPts(c, pts, true); strokePathKind(c, pa.kind, u); }
       if (selId === pa.id) {
         // alças de edição: pontos (arrastar move; duplo clique apaga) e meios dos trechos (arrastar cria)
@@ -2211,7 +2100,7 @@
     if (draft.type === 'path' && draft.free) {
       var fp = [];
       for (var fi = 0; fi < draft.pts.length; fi += 2) { var fq = toScreen(draft.pts[fi], draft.pts[fi + 1], view); fp.push(fq[0], fq[1]); }
-      ctx.save(); drawPathPts(ctx, fp, true); strokePathKind(ctx, ui.pathKind, Math.max(0.35, 2 * view.z)); ctx.restore();
+      ctx.save(); drawPathPts(ctx, fp, true); strokePathKind(ctx, draft.kind || ui.pathKind, Math.max(0.35, 2 * view.z)); ctx.restore();
       return;
     }
     if (draft.type === 'region' || draft.type === 'path') {
@@ -2418,14 +2307,17 @@
       return;
     }
     if (tool === 'text') { startText(p.x, p.y, null); return; }
+    // Relevo usa o mesmo traço do Caminho; muda só o tipo (cordilheira) e a densidade
+    var pathKindNow = tool === 'relief' ? ui.rangeKind : ui.pathKind;
+    if (tool === 'relief') tool = 'path';
     if (tool === 'path' && e.pointerType && e.pointerType !== 'mouse') {
       // iPad: a Pencil (ou o dedo, antes de o app ver uma Pencil) desenha o caminho num traço só
-      draft = { type: 'path', free: true, pts: [Math.round(p.x), Math.round(p.y)] };
+      draft = { type: 'path', free: true, kind: pathKindNow, pts: [Math.round(p.x), Math.round(p.y)] };
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       requestDraw(); return;
     }
     if (tool === 'region' || tool === 'path') {
-      if (!draft || draft.type !== tool) draft = { type: tool, pts: [] };
+      if (!draft || draft.type !== tool || (tool === 'path' && draft.kind !== pathKindNow)) draft = { type: tool, pts: [], kind: tool === 'path' ? pathKindNow : undefined };
       var last = draft.pts.length ? [draft.pts[draft.pts.length - 2], draft.pts[draft.pts.length - 1]] : null;
       if (!last || Math.hypot(last[0] - p.x, last[1] - p.y) > 4 / view.z) draft.pts.push(Math.round(p.x), Math.round(p.y));
       requestDraw(); return;
@@ -2677,10 +2569,11 @@
       mutate(function (m) { m.regions.push(rg); }); selected = { type: 'region', id: rg.id }; refreshPanel();
       var ni = root.querySelector('[data-asel="name"]'); if (ni) ni.focus();
     } else if (d.type === 'path' && d.pts.length >= 4) {
-      var pa = { id: mid('pa'), name: '', pts: d.pts.slice(), kind: ui.pathKind };
+      var pa = { id: mid('pa'), name: '', pts: d.pts.slice(), kind: d.kind || ui.pathKind };
+      if (isRelief(pa.kind) && ui.rangeDensity !== 1) pa.d = ui.rangeDensity;
       mutate(function (m) { m.paths.push(pa); });
       if (d.free) {
-        // desenhado com a Pencil: continua na ferramenta Caminho, pronta pro próximo traço
+        // desenhado com a Pencil: continua na ferramenta (Caminho ou Relevo), pronta pro próximo traço
         selected = null; refreshPanel();
       } else {
         // mouse (ponto a ponto): volta pra seta, já com ele selecionado (alças pra ajustar)
@@ -2954,6 +2847,9 @@
         (draft && draft.type === 'region' ? '<button type="button" class="btn-ghost py-1 text-xs" data-at="finish">Fechar região</button>' : '');
     } else if (t === 'path') {
       html += pathKindButtons('data-at-pathkind', ui.pathKind);
+    } else if (t === 'relief') {
+      html += pathKindButtons('data-at-rangekind', ui.rangeKind, RELIEF_KINDS);
+      html += range('rangeDensity', 0.4, 2, 0.1, ui.rangeDensity, '<span title="Quantas montanhas, morros e plantas por trecho do traço">Densidade</span>', function (v) { return Math.round(Number(v) * 100) + '%'; });
     } else {
       html += '<span class="text-xs text-muted">' + escapeHtml(toolHint(t)) + '</span>';
     }
@@ -3016,6 +2912,13 @@
         row('Cor', '<input type="color" class="gdd-layout-color" data-asel="c" value="' + it.c + '" />') +
         row('Borda tracejada', '<input type="checkbox" data-asel="dash"' + (it.dash ? ' checked' : '') + ' />') + del;
       return '<p class="at-sel-title">Região</p>' + rows;
+    }
+    if (selected.type === 'path' && it && isRelief(it.kind)) {
+      rows = row('Nome', '<input type="text" class="input-field py-1 text-xs" data-asel="name" value="' + escapeHtml(it.name) + '" placeholder="Ex.: Montes Cinzentos" />') +
+        '<div class="at-pathkinds-row">' + pathKindButtons('data-at-setkind', it.kind, RELIEF_KINDS) + '</div>' +
+        row('Densidade', num('d', it.d || 1, 0.4, 2, 0.1)) +
+        '<p class="text-xs text-muted">Arraste os pontos pra mudar o traçado; arraste uma bolinha do meio pra criar um ponto; duplo clique num ponto apaga.</p>' + del;
+      return '<p class="at-sel-title">Relevo</p>' + rows;
     }
     if (selected.type === 'path' && it) {
       rows = row('Nome', '<input type="text" class="input-field py-1 text-xs" data-asel="name" value="' + escapeHtml(it.name) + '" />') +
@@ -3364,6 +3267,7 @@
       if (t.hasAttribute('data-at-tool')) { setTool(t.getAttribute('data-at-tool')); return; }
       if (t.hasAttribute('data-at-terrain')) { ui.terrain = t.getAttribute('data-at-terrain'); preloadPack(ui.terrain); renderOptbar(); return; }
       if (t.hasAttribute('data-at-pathkind')) { ui.pathKind = t.getAttribute('data-at-pathkind'); renderOptbar(); return; }
+      if (t.hasAttribute('data-at-rangekind')) { ui.rangeKind = t.getAttribute('data-at-rangekind'); renderOptbar(); return; }
       if (t.hasAttribute('data-at-setkind') && selected && selected.type === 'path') { var sk = t.getAttribute('data-at-setkind'), spid = selected.id; mutate(function (m) { var pa = findItem(m, { type: 'path', id: spid }); if (pa) pa.kind = sk; }); refreshPanel(); return; }
       if (t.hasAttribute('data-at-decal')) { ui.decal = t.getAttribute('data-at-decal'); preloadPack(ui.decal); renderOptbar(); return; }
       if (t.hasAttribute('data-at-stamp')) { ui.stamp = t.getAttribute('data-at-stamp'); renderOptbar(); return; }
@@ -3449,7 +3353,8 @@
         else if (o === 'stampRot') ui.stampRot = Number(t.value);
         else if (o === 'stampScale') ui.stampScale = Number(t.value);
         else if (o === 'regionColor') ui.regionColor = t.value;
-        var lab = root.querySelector('[data-at-optval="' + o + '"]'); if (lab) lab.textContent = o === 'stampScale' ? Number(t.value).toFixed(1) + '×' : o === 'texScale' ? Number(t.value).toFixed(2) + '×' : (o === 'opacity' || o === 'stampOpacity' || o === 'flow') ? Math.round(Number(t.value) * 100) + '%' : o === 'stampRot' ? t.value + '°' : t.value;
+        else if (o === 'rangeDensity') ui.rangeDensity = Number(t.value);
+        var lab = root.querySelector('[data-at-optval="' + o + '"]'); if (lab) lab.textContent = o === 'stampScale' ? Number(t.value).toFixed(1) + '×' : o === 'texScale' ? Number(t.value).toFixed(2) + '×' : (o === 'opacity' || o === 'stampOpacity' || o === 'flow' || o === 'rangeDensity') ? Math.round(Number(t.value) * 100) + '%' : o === 'stampRot' ? t.value + '°' : t.value;
         return;
       }
       if (!map) return;

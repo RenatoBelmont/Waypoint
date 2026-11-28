@@ -10,12 +10,12 @@
   // cópia antiga do app, ao abrir um projeto salvo por uma mais nova, normaliza e DESCARTA esses
   // campos em silêncio. Por isso: SUBA ESTE NÚMERO sempre que entrar um campo novo no documento.
   // Cópias com revisão menor que a do arquivo/projeto se recusam a importar e abrem só pra leitura.
-  var DATA_REVISION = 6; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno; 3: pressão da Pencil nos traços do Mural; 4: estilo "Carta" e terrenos Terra/Mar/Campo no Atlas; 5: força (fluxo) dos tingimentos do Atlas; 6: tamanho da textura dos pincéis de aquarela do Atlas
+  var DATA_REVISION = 7; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno; 3: pressão da Pencil nos traços do Mural; 4: estilo "Carta" e terrenos Terra/Mar/Campo no Atlas; 5: força (fluxo) dos tingimentos do Atlas; 6: tamanho da textura dos pincéis de aquarela do Atlas; 7: densidade dos relevos (cordilheiras) do Atlas
 
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.13.2';
+  var APP_VERSION = '3.14.0';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
@@ -1098,9 +1098,12 @@
     }).filter(Boolean);
     m.paths = (Array.isArray(raw.paths) ? raw.paths : []).slice(0, ATLAS_MAX.items).map(function (pa) {
       if (!pa || typeof pa !== 'object') return null;
+      if (pa.kind === 'canyon') return null; // cânion de teste (v3.12) removido
       var pts = aPts(pa.pts, 800);
       if (pts.length < 4) return null;
-      return { id: aId(pa.id, 'pa'), name: aStr(pa.name, 80), pts: pts, kind: ['road', 'trail', 'river', 'border', 'canyon', 'range', 'range2'].indexOf(pa.kind) !== -1 ? pa.kind : 'road' };
+      var po = { id: aId(pa.id, 'pa'), name: aStr(pa.name, 80), pts: pts, kind: ['road', 'trail', 'river', 'border', 'range', 'range2'].indexOf(pa.kind) !== -1 ? pa.kind : 'road' };
+      if (pa.d != null && (po.kind === 'range' || po.kind === 'range2')) po.d = aNum(pa.d, 0.4, 2, 1); // densidade do relevo
+      return po;
     }).filter(Boolean);
     ATLAS_LAYER_IDS.forEach(function (id) {
       var l = raw.layers && raw.layers[id];
