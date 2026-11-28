@@ -2,7 +2,14 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="assets/gdc.svg" />
+    <!-- Ícone: a marca do Bancada (2×2 com contorno colorido). O iPad/iPhone não usa SVG na tela de
+         início: sem o PNG do apple-touch-icon ele mostra só a letra "W". -->
+    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Waypoint" />
+    <meta name="theme-color" content="#171b18" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Waypoint</title>
     <meta name="description" content="Crie Documentos de Design de Jogo profissionais no seu navegador. Templates prontos por gênero, preview em tempo real e um workflow completo de desenvolvimento indie." />
