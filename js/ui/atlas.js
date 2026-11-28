@@ -1808,14 +1808,11 @@
     if (n < 2) return null;
     var R = rng(hashStr(pa.id)), L = (n - 1) * step, items = [], last = {};
     function at(s) {
-      // tangente numa janela larga (~±40 unidades) pra rotação não tremer nas curvas
+      // tangente numa janela larga (~±40 unidades): espaçamento e lados estáveis nas curvas
       var i = Math.max(0, Math.min(n - 1, Math.round(s / step))), a = c[Math.max(0, i - 10)], b = c[Math.min(n - 1, i + 10)];
       var tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
       tx /= tl; ty /= tl;
-      // inclinação da peça: segue a direção do traço, mas só em parte e com teto (a arte é vista de
-      // lado/3-4; girar demais deitaria as montanhas). Direção normalizada pra apontar pra direita.
-      var ang = Math.atan2(tx < 0 ? -ty : ty, Math.abs(tx)), rot = Math.max(-.5, Math.min(.5, ang * .65));
-      return { x: c[i][0], y: c[i][1], tx: tx, ty: ty, ang: ang, rot: rot };
+      return { x: c[i][0], y: c[i][1], tx: tx, ty: ty };
     }
     function pick(cat) {
       var arr = M[cat] || M.tip, j = Math.floor(R() * arr.length);
@@ -1823,28 +1820,41 @@
       last[cat] = j; return arr[j];
     }
     function prof(s) { return L < 200 ? 1 : .72 + .28 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, s / L))), .6); }
+    // As peças ficam sempre de pé (a arte é 3/4, luz da esquerda): o traço só diz por onde a serra
+    // passa. A continuidade vem da sobreposição: fileira de picos atrás, espinha no meio e morros,
+    // árvores e rochas na frente, tudo desenhado pela base (de trás pra frente).
+    // off > 0 = pra frente (lado do traço voltado pra baixo da tela), off < 0 = pra trás.
     function put(cat, s, off, mul) {
-      var pc = pick(cat), q = at(s), sc = RANGE_PX * mul * (.88 + R() * .24) * prof(s);
-      var it = { id: pc[0], w: pc[1] * sc, h: pc[2] * sc, x: q.x - q.ty * off + (R() - .5) * 6, y: q.y + q.tx * off + (R() - .5) * 6, rot: q.rot + (R() - .5) * .08 };
+      var pc = pick(cat), q = at(s), sc = RANGE_PX * mul * (.85 + R() * .35) * prof(s);
+      var fx = -q.ty, fy = q.tx; if (fy < 0 || (fy === 0 && fx < 0)) { fx = -fx; fy = -fy; }
+      var it = { id: pc[0], w: pc[1] * sc, h: pc[2] * sc, x: q.x + fx * off + (R() - .5) * 8, y: q.y + fy * off + (R() - .5) * 8, rot: 0 };
       items.push(it); return { it: it, q: q };
     }
-    // espinha
-    var s = 0, first = put(M.inicio ? 'inicio' : 'tip', 0, 0, .9);
-    s += first.it.w * .45;
+    /** Passo ao longo do traço pra próxima peça encostar nesta: na horizontal pela largura, na
+     *  vertical pela faixa da base (as montanhas se empilham como fileiras em 3/4). */
+    function stepFor(it, q, k) {
+      var ex = it.w * k, ey = it.h * k * .8;
+      return Math.max(12, 1 / Math.sqrt(Math.pow(q.tx / ex, 2) + Math.pow(q.ty / ey, 2)));
+    }
+    var mainW = 360 * RANGE_PX, s = 0, e, cat, r0;
+    // espinha (peças principais, menores nas pontas)
+    r0 = put(M.inicio ? 'inicio' : 'tip', 0, 0, .9); s = stepFor(r0.it, r0.q, .45);
     while (s < L - 30) {
-      var e = s / L, cat = (e < .1 || e > .9) ? 'fill' : (R() < .15 ? 'alt' : 'main');
-      var r0 = put(cat, s, 0, cat === 'main' ? 1 : .95), q = r0.q;
-      var da = q.ang - q.rot; // o que sobra da direção depois de inclinar a peça: no eixo dela, encosta pela largura; fora dele, pela altura
-      s += Math.max(14, Math.abs(Math.cos(da)) * r0.it.w * .48 + Math.abs(Math.sin(da)) * r0.it.h * .5);
+      e = s / L; cat = (e < .08 || e > .92) ? 'fill' : (R() < .12 ? 'alt' : 'main');
+      r0 = put(cat, s, 0, cat === 'main' ? 1.05 : .95);
+      s += stepFor(r0.it, r0.q, .5 + R() * .15);
     }
     if (L > 60) put(M.fim ? 'fim' : 'tip', L, 0, .9);
-    // flancos e pé
-    var mainW = 360 * RANGE_PX;
-    for (s = mainW * .3; s < L - mainW * .2; s += mainW * (.35 + R() * .25)) {
-      [-1, 1].forEach(function (side) {
-        if (R() < .85) put('fill', s + (R() - .5) * 30, side * mainW * (.2 + R() * .12), .8);
-        if (R() < .22) put('det', s + (R() - .5) * 40, side * mainW * (.42 + R() * .12), .8);
-      });
+    // fileira de trás: picos um pouco menores, encaixados entre os da espinha (dá volume e altura)
+    for (s = mainW * .35; s < L - mainW * .35; ) {
+      r0 = put(R() < .8 ? 'main' : 'fill', s, -mainW * (.16 + R() * .1), .82);
+      s += stepFor(r0.it, r0.q, .95 + R() * .5);
+    }
+    // frente: morros de preenchimento no pé e, mais à frente, árvores e rochas soltas
+    for (s = mainW * .2; s < L - mainW * .15; ) {
+      r0 = put('fill', s, mainW * (.12 + R() * .1), .78);
+      if (R() < .45) put('det', s + (R() - .5) * mainW * .4, mainW * (.24 + R() * .12), .75);
+      s += stepFor(r0.it, r0.q, .75 + R() * .5);
     }
     items.sort(function (a, b) { return a.y - b.y; });
     var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
