@@ -82,6 +82,12 @@
     if (PACK_TEX[tid]) return PACK_TEX[tid].src;
     var t = TERRAIN_BY_ID[tid] || TERRAIN_BY_ID.sand;
     if (thumbCache[t.id]) return thumbCache[t.id];
+    var wi = wcImage(t.id);
+    if (wi) {
+      var tw = document.createElement('canvas'); tw.width = 96; tw.height = 96;
+      tw.getContext('2d').drawImage(wi, 0, 0, 260, 260, 0, 0, 96, 96);
+      return (thumbCache[t.id] = tw.toDataURL('image/jpeg', 0.85));
+    }
     if (t.paper) {
       var pt = GDC.paperTexture && GDC.paperTexture.tile(t.base, 1, function () { delete thumbCache[t.id]; if (typeof renderOptbar === 'function') renderOptbar(); });
       if (!pt) return '';
@@ -337,6 +343,8 @@
         return per[key];
       }
       var t = TERRAIN_BY_ID[tid] || TERRAIN_BY_ID.sand;
+      var wi = wcImage(t.id);
+      if (wi) { per[key] = c.createPattern(wi, 'repeat'); return per[key]; } // textura de aquarela do material
       if (t.paper) {
         // pergaminho tingido: não guarda no cache enquanto a imagem carrega (volta a cor média)
         var pt = GDC.paperTexture && GDC.paperTexture.tile(t.base, 1, function () { if (patternCache) patternCache = new WeakMap(); terrainKey = ''; requestDraw(); });
@@ -507,8 +515,8 @@
     drawPathPts(c, st.p, true);
     if (st.p.length === 2) { c.lineTo(st.p[0] + 0.01, st.p[1]); }
     if (erase) c.stroke();
-    else if (terrainInfo(st.t).soft) {
-      // Campo: aquarela de borda larga (mesmo pincel dos tingimentos da Carta)
+    else if (isTint(st.t)) {
+      // pincéis de terreno: aquarela (mesmo pincel da Carta)
       c.restore(); renderTintStroke(c, st);
       return;
     }
@@ -637,7 +645,7 @@
   }
   var opTmp = null;
   function paintAny(c, st, z) {
-    if (!st.fill && st.t !== 'erase' && terrainInfo(st.t).soft) { renderTintStroke(c, st); return; }
+    if (!st.fill && isTint(st.t)) { renderTintStroke(c, st); return; }
     var o = st.o;
     if (!(o > 0 && o < 1)) { paintRaw(c, st, z); return; }
     if (!opTmp) opTmp = document.createElement('canvas');
@@ -724,7 +732,7 @@
   }
 
   function renderTerrainLayer(target, map, v, W, H) {
-    var c = target.getContext('2d');
+    var t0 = performance.now(), c = target.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, target.width, target.height);
     var k = target.width / W;
@@ -739,6 +747,7 @@
     }
     else { c.save(); clipPaper(c, map); map.strokes.forEach(function (st) { paintAny(c, st, v.z * k); }); c.restore(); }
     c.setTransform(1, 0, 0, 1, 0, 0);
+    if (GDC.ui.atlas) GDC.ui.atlas.lastTerrainMs = Math.round(performance.now() - t0); // medição (testes)
   }
 
   // ---------- Carta: costa desenhada a partir da terra (método do Map Scribe) ----------
@@ -985,24 +994,37 @@
     var n = 0; map.strokes.forEach(function (st) { if (st.t !== 'land' && st.t !== 'sea') n += st.p ? st.p.length : 1; });
     return [map.id, v.x.toFixed(2), v.y.toFixed(2), v.z.toFixed(5), w, h, map.strokes.length, n, map._sv || 0].join('|');
   }
-  function buildChartMid(map, v, W, H, tw, th) {
+  function buildChartMid(map, v, W, H, tw, th) { midJobStep(map, v, W, H, tw, th, 0); }
+  // Reconstrução das camadas em etapas: com `budget` (ms) pinta traços até estourar o tempo e continua
+  // no quadro seguinte (o mapa mostra a imagem anterior enquanto isso); sem budget termina na hora.
+  // Usa um par de canvases reserva e troca no fim, então a camada em uso nunca fica pela metade.
+  var midJob = null, midSpare = null;
+  function midJobStep(map, v, W, H, tw, th, budget) {
     var key = midKey(map, v, tw, th);
-    if (chartMid && chartMid.key === key) return;
-    var mk = function () { var cv = document.createElement('canvas'); cv.width = tw; cv.height = th; return cv; };
-    var cm = chartMid && chartMid.tint.width === tw && chartMid.tint.height === th ? chartMid : { tint: mk(), other: mk() };
-    var k = tw / W, z = v.z * k;
-    [cm.tint, cm.other].forEach(function (cv) { var cc = cv.getContext('2d'); cc.setTransform(1, 0, 0, 1, 0, 0); cc.clearRect(0, 0, tw, th); cc.setTransform(z, 0, 0, z, -v.x * z, -v.y * z); });
-    var tc = cm.tint.getContext('2d'), oc = cm.other.getContext('2d');
-    oc.save(); clipPaper(oc, map);
-    map.strokes.forEach(function (st) {
-      if (st.t === 'land') return;
-      if (isTint(st.t)) { renderTintStroke(tc, st); return; }
-      // Mar/borracha apagam também os tingimentos de baixo: terra repintada depois volta limpa
-      if (cutsLand(st)) paintAny(tc, Object.assign({}, st, { t: 'erase' }), z);
-      paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z);
-    });
-    oc.restore();
-    cm.key = key; chartMid = cm;
+    if (chartMid && chartMid.key === key) { midJob = null; return true; }
+    if (!midJob || midJob.key !== key) {
+      var mk = function () { var cv = document.createElement('canvas'); cv.width = tw; cv.height = th; return cv; };
+      var cm = midJob ? midJob.cm : midSpare;
+      if (!cm || cm === chartMid || cm.tint.width !== tw || cm.tint.height !== th) cm = { tint: mk(), other: mk() };
+      var z0 = v.z * tw / W;
+      [cm.tint, cm.other].forEach(function (cv) { var cc = cv.getContext('2d'); cc.setTransform(1, 0, 0, 1, 0, 0); cc.globalAlpha = 1; cc.globalCompositeOperation = 'source-over'; cc.clearRect(0, 0, tw, th); cc.setTransform(z0, 0, 0, z0, -v.x * z0, -v.y * z0); });
+      midJob = { key: key, cm: cm, i: 0, z: z0 };
+    }
+    var job = midJob, tc = job.cm.tint.getContext('2d'), oc = job.cm.other.getContext('2d'), z = job.z, t0 = performance.now();
+    while (job.i < map.strokes.length) {
+      var st = map.strokes[job.i++];
+      if (st.t === 'land') continue;
+      if (isTint(st.t)) renderTintStroke(tc, st);
+      else {
+        // Mar/borracha apagam também as aquarelas de baixo: terra repintada depois volta limpa
+        if (cutsLand(st)) paintAny(tc, Object.assign({}, st, { t: 'erase' }), z);
+        oc.save(); clipPaper(oc, map); paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z); oc.restore();
+      }
+      if (budget && performance.now() - t0 > budget) return false;
+    }
+    if (chartMid && chartMid.tint.width === tw && chartMid.tint.height === th) midSpare = chartMid;
+    chartMid = job.cm; chartMid.key = key; midJob = null;
+    return true;
   }
   /** Junta tudo no alvo: terra, tingimentos recortados pela terra, outros traços, tinta da costa. */
   var tintTmp = null;
@@ -1041,47 +1063,185 @@
     c.drawImage(cs.inkC, cs.ox, cs.oy, cs.W * cs.rpx, cs.H * cs.rpx);
     c.setTransform(1, 0, 0, 1, 0, 0);
   }
-  // ---------- Tingimentos (aquarela) ----------
-  // Pincel de discos macios, como nos apps de pintura: ao longo do traço carimba um disco de borda
-  // gaussiana a cada ~18% do raio, numa MÁSCARA do traço; a máscara recebe o pergaminho tingido e
-  // entra no mapa com a opacidade do traço. A "força" (fluxo, `st.f`) é o quanto cada disco cobre:
-  // baixa = véu bem suave que vai encorpando com mais passadas; alta = cor cheia já na 1ª passada.
-  // Como o traço inteiro vira uma máscara só, ele não escurece onde passa por cima de si mesmo e não
-  // mostra os "anéis" das emendas entre trechos. O desenho ao vivo e o redesenho usam o mesmo
-  // carimbo (mesmas posições), então o traço não muda ao soltar.
-  var DAB = null, tintScr = null;
-  function dabSprite() {
-    if (DAB) return DAB;
-    var n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n;
-    var c = cv.getContext('2d'), g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-    [[0, 1], [0.3, 0.9], [0.5, 0.66], [0.7, 0.34], [0.85, 0.12], [1, 0]].forEach(function (s) { g.addColorStop(s[0], 'rgba(0,0,0,' + s[1] + ')'); });
-    c.fillStyle = g; c.fillRect(0, 0, n, n); DAB = cv; return cv;
+  // ---------- Aquarela: pincéis de terreno ----------
+  // Pintura cartográfica em aquarela sobre o pergaminho. Cada traço vira uma MÁSCARA DE COBERTURA
+  // (Float32, em blocos de 128×128 criados só onde o pincel passa, na escala "raio do pincel = 56 px")
+  // feita de discos macios carimbados a cada 18% do raio; a "Força" (`st.f`) é quanto cada disco cobre.
+  // A máscara é moldada por ruído orgânico (fBm 256², ancorado ao mundo): borda irregular com
+  // transição gradual, respingos/fragmentos soltos na faixa de transição e leve mancha no miolo — o
+  // material de baixo aparece um pouco, e biomas vizinhos se misturam. Por cima vai a textura do
+  // material (assets/aquarela/*.webp, ladrilhos contínuos feitos das manchas PNG; Campo e outros sem
+  // textura usam o pergaminho tingido), com escala, giro, posição e opacidade sorteados por traço
+  // (semente = id), então pinceladas seguidas não repetem o padrão.
+  // Desempenho: ao vivo só o retângulo em volta do trecho novo é moldado e recomposto (1×/quadro); a
+  // máscara pronta de cada traço fica num cache LRU (independe de zoom e posição: arrastar, dar zoom,
+  // desfazer e trocar de material reaproveitam) com teto de memória.
+  var WC_TEX = ['sand', 'rock', 'scorched', 'grass', 'mutant', 'acid', 'ruins', 'metal', 'void'];
+  var wcImgs = {}, wcThumbT = 0;
+  function wcImage(tid) {
+    if (WC_TEX.indexOf(tid) === -1) return null;
+    var e = wcImgs[tid];
+    if (!e) {
+      e = wcImgs[tid] = { img: new Image(), ok: false };
+      e.img.onload = function () {
+        e.ok = true; if (patternCache) patternCache = new WeakMap(); delete thumbCache[tid];
+        if (chartMid) chartMid.key = ''; terrainKey = '';
+        clearTimeout(wcThumbT); wcThumbT = setTimeout(function () { if (root && optbarEl) renderOptbar(); }, 60);
+        requestDraw();
+      };
+      e.img.src = 'assets/aquarela/' + tid + '.webp';
+    }
+    return e.ok ? e.img : null;
+  }
+
+  var WC_RM = 56, WC_T = 128, WC_LUT = null, WCN = null;
+  function wcLut() {
+    if (WC_LUT) return WC_LUT;
+    WC_LUT = new Float32Array(1025);
+    for (var i = 0; i <= 1024; i++) { var q = i / 1024; WC_LUT[i] = q >= 1 ? 0 : (1 - q) * Math.exp(-2.2 * q); }
+    return WC_LUT;
+  }
+  /** fBm de valor 256×256, contínuo nas bordas (ladrilha), esticado pra 0–1. */
+  function wcNoise() {
+    if (WCN) return WCN;
+    var N = 256, out = new Float32Array(N * N), r = rng(91731), amp = 1;
+    [64, 32, 16, 8, 4].forEach(function (per) {
+      var g = N / per, lat = new Float32Array(g * g), i, x, y;
+      for (i = 0; i < lat.length; i++) lat[i] = r();
+      for (y = 0; y < N; y++) {
+        var fy = y / per, iy = Math.floor(fy), ty = fy - iy; ty = ty * ty * (3 - 2 * ty);
+        var y0 = (iy % g) * g, y1 = ((iy + 1) % g) * g;
+        for (x = 0; x < N; x++) {
+          var fx = x / per, ix = Math.floor(fx), tx = fx - ix; tx = tx * tx * (3 - 2 * tx);
+          var x0 = ix % g, x1 = (ix + 1) % g;
+          var a = lat[y0 + x0] + (lat[y0 + x1] - lat[y0 + x0]) * tx, b = lat[y1 + x0] + (lat[y1 + x1] - lat[y1 + x0]) * tx;
+          out[y * N + x] += (a + (b - a) * ty) * amp;
+        }
+      }
+      amp *= 0.55;
+    });
+    var lo = Infinity, hi = -Infinity, k;
+    for (k = 0; k < out.length; k++) { if (out[k] < lo) lo = out[k]; if (out[k] > hi) hi = out[k]; }
+    for (k = 0; k < out.length; k++) out[k] = (out[k] - lo) / (hi - lo);
+    WCN = out; return out;
   }
   function tintFlow(st) { return st.f > 0 && st.f <= 1 ? st.f : 0.5; }
   function tintRadius(st) { return st.s * 0.72; }
-  /** Discos ao longo de pts (mundo; ctx em mundo→px). carry < 0 = início do traço; devolve o carry
-   *  (quanto falta andar até o próximo disco) pra continuar no trecho seguinte sem emenda. */
-  function tintDabs(c, st, pts, carry) {
-    var R = tintRadius(st), sp = Math.max(R * 0.18, 0.4), spr = dabSprite();
-    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 0.05 + 0.45 * tintFlow(st);
-    var dab = function (x, y) { c.drawImage(spr, x - R, y - R, R * 2, R * 2); };
-    if (carry < 0) { dab(pts[0], pts[1]); carry = sp; }
+  function tintOpacity(st) { return st.o > 0 && st.o < 1 ? st.o : 1; }
+  /** Variação sorteada por traço (semente = id): ruído, giro/escala/posição da textura, opacidade. */
+  function wcVar(st) {
+    var r = rng(hashStr(String(st.id || 'st')));
+    return { seed: [r() * 256 | 0, r() * 256 | 0, r() * 256 | 0, r() * 256 | 0, r() * 256 | 0, r() * 256 | 0],
+      rot: (r() - 0.5) * 0.28, sc: 0.88 + r() * 0.24, ox: r() * 1000, oy: r() * 1000, ov: 0.93 + r() * 0.07 };
+  }
+  /** Raio da máscara em px pra um traço visto com `z` px por unidade: a máscara acompanha a resolução
+   *  da tela (24–56 px de raio, em degraus), então pincel pequeno ou mapa afastado custa pouco. */
+  function wcRm(st, z) { return Math.max(24, Math.min(WC_RM, Math.ceil(tintRadius(st) * z / 8) * 8)); }
+  function wcMask(st, rm) {
+    rm = rm || WC_RM;
+    return { rm: rm, mpx: Math.max(0.02, tintRadius(st) / rm), tiles: new Map(), carry: -1, a: 0.1 + 0.5 * tintFlow(st),
+      x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  }
+  function wcTileKey(tx, ty) { return (tx + 32768) * 65536 + (ty + 32768); }
+  /** Disco macio em (cx, cy) px da máscara; devolve [x0, y0, x1, y1]. */
+  function wcDab(mk, cx, cy) {
+    var R = mk.rm, lut = wcLut(), a = mk.a, T = WC_T;
+    var x0 = Math.floor(cx - R), x1 = Math.ceil(cx + R), y0 = Math.floor(cy - R), y1 = Math.ceil(cy + R);
+    if (x0 < mk.x0) mk.x0 = x0; if (y0 < mk.y0) mk.y0 = y0; if (x1 > mk.x1) mk.x1 = x1; if (y1 > mk.y1) mk.y1 = y1;
+    for (var ty = Math.floor(y0 / T); ty <= Math.floor(y1 / T); ty++) {
+      for (var tx = Math.floor(x0 / T); tx <= Math.floor(x1 / T); tx++) {
+        var key = wcTileKey(tx, ty), t = mk.tiles.get(key);
+        if (!t) { t = new Float32Array(T * T); mk.tiles.set(key, t); }
+        var bx = tx * T, by = ty * T, ya = Math.max(y0, by), yb = Math.min(y1, by + T - 1), xa = Math.max(x0, bx), xb = Math.min(x1, bx + T - 1);
+        for (var y = ya; y <= yb; y++) {
+          var dy = (y + 0.5 - cy) / R, dy2 = dy * dy; if (dy2 >= 1) continue;
+          var row = (y - by) * T - bx;
+          for (var x = xa; x <= xb; x++) {
+            var dx = (x + 0.5 - cx) / R, q = dx * dx + dy2; if (q >= 1) continue;
+            var i = row + x; t[i] += (1 - t[i]) * a * lut[(q * 1024) | 0];
+          }
+        }
+      }
+    }
+    return [x0, y0, x1, y1];
+  }
+  /** Discos ao longo de pts (mundo), continuando o espaçamento do trecho anterior; retângulo sujo. */
+  function wcSeg(mk, pts) {
+    var s = 1 / mk.mpx, sp = mk.rm * 0.18, carry = mk.carry, d = null;
+    var add = function (x, y) { var b = wcDab(mk, x, y); if (!d) d = b; else { d[0] = Math.min(d[0], b[0]); d[1] = Math.min(d[1], b[1]); d[2] = Math.max(d[2], b[2]); d[3] = Math.max(d[3], b[3]); } };
+    if (carry < 0) { add(pts[0] * s, pts[1] * s); carry = sp; }
     for (var i = 2; i < pts.length; i += 2) {
-      var x0 = pts[i - 2], y0 = pts[i - 1], dx = pts[i] - x0, dy = pts[i + 1] - y0, len = Math.hypot(dx, dy), t = carry;
-      while (t <= len) { dab(x0 + dx * t / len, y0 + dy * t / len); t += sp; }
+      var x0 = pts[i - 2] * s, y0 = pts[i - 1] * s, dx = pts[i] * s - x0, dy = pts[i + 1] * s - y0, len = Math.hypot(dx, dy), t = carry;
+      while (t <= len) { add(x0 + dx * t / len, y0 + dy * t / len); t += sp; }
       carry = t - len;
     }
-    c.globalAlpha = 1;
-    return carry;
+    mk.carry = carry;
+    return d;
   }
-  /** Retângulo em px (do canvas de c) coberto por pts com raio R, recortado ao canvas. */
-  function pxRect(m, pts, R, W, H) {
-    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (var i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]); }
-    var r = { x: Math.max(0, Math.floor((x0 - R) * m.a + m.e) - 1), y: Math.max(0, Math.floor((y0 - R) * m.d + m.f) - 1) };
-    r.w = Math.min(W, Math.ceil((x1 + R) * m.a + m.e) + 1) - r.x; r.h = Math.min(H, Math.ceil((y1 + R) * m.d + m.f) + 1) - r.y;
-    return r.w > 0 && r.h > 0 ? r : null;
+  // Moldagem (máscara → alfa): borda por ruído, fragmentos na transição, mancha leve no miolo.
+  var wcShapeCv = null, wcImgData = null;
+  function wcShape(mk, v, gx0, gy0, w, h) {
+    if (!wcShapeCv) wcShapeCv = document.createElement('canvas');
+    if (wcShapeCv.width < w || wcShapeCv.height < h) {
+      wcShapeCv.width = Math.max(wcShapeCv.width, w); wcShapeCv.height = Math.max(wcShapeCv.height, h); wcImgData = null;
+    }
+    var sx = wcShapeCv.getContext('2d');
+    if (!wcImgData) wcImgData = sx.createImageData(wcShapeCv.width, wcShapeCv.height);
+    var D = wcImgData.data, W = wcImgData.width, N = wcNoise(), s = v.seed, T = WC_T, ns = WC_RM / mk.rm, y, x;
+    for (y = 0; y < h; y++) D.fill(0, y * W * 4, (y * W + w) * 4);
+    for (var ty = Math.floor(gy0 / T); ty <= Math.floor((gy0 + h - 1) / T); ty++) {
+      for (var tx = Math.floor(gx0 / T); tx <= Math.floor((gx0 + w - 1) / T); tx++) {
+        var t = mk.tiles.get(wcTileKey(tx, ty)); if (!t) continue;
+        var bx = tx * T, by = ty * T, ya = Math.max(gy0, by), yb = Math.min(gy0 + h - 1, by + T - 1), xa = Math.max(gx0, bx), xb = Math.min(gx0 + w - 1, bx + T - 1);
+        for (y = ya; y <= yb; y++) {
+          var row = (y - by) * T - bx, out = ((y - gy0) * W - gx0) * 4 + 3;
+          var yn = y * ns, r1 = (((yn | 0) + s[0]) & 255) << 8, r2 = (((yn * 3 | 0) + s[2]) & 255) << 8, r3 = (((yn * 0.5 | 0) + s[4]) & 255) << 8;
+          for (x = xa; x <= xb; x++) {
+            var m = t[row + x]; if (m < 0.004) continue;
+            var xn = x * ns, n2 = N[r2 | (((xn * 3 | 0) + s[3]) & 255)];
+            var e = m + (N[r1 | (((xn | 0) + s[1]) & 255)] - 0.5) * 0.62 + (n2 - 0.5) * 0.24, al;
+            if (e <= 0.34) al = 0; else if (e >= 0.62) al = 1; else { al = (e - 0.34) / 0.28; al = al * al * (3 - 2 * al); }
+            if (m < 0.55 && n2 > 0.66) {
+              // fragmentos soltos na faixa de transição
+              var fz = m < 0.15 ? (m - 0.01) / 0.14 : m > 0.3 ? (0.55 - m) / 0.25 : 1, f = Math.min(1, (n2 - 0.66) / 0.08);
+              f = f * f * (3 - 2 * f) * Math.max(0, fz) * 0.85; if (f > al) al = f;
+            }
+            if (al <= 0) continue;
+            al *= (0.8 + 0.2 * N[r3 | (((xn * 0.5 | 0) + s[5]) & 255)]) * (m < 0.7 ? 0.45 + m * 0.786 : 1);
+            D[out + x * 4] = al * 255;
+          }
+        }
+      }
+    }
+    sx.putImageData(wcImgData, 0, 0, 0, 0, w, h);
+    return wcShapeCv;
   }
+  // Cache LRU das máscaras prontas (alfa), por traço; teto de memória.
+  var wcCache = new Map(), wcBytes = 0, WC_BUDGET = 96 * 1024 * 1024;
+  function wcKey(st) { return st.id + '|' + st.p.length + '|' + st.s + '|' + tintFlow(st); }
+  function wcEntry(st, mk, rm) {
+    var key = wcKey(st), e = wcCache.get(key);
+    // reaproveita a máscara pronta (qualquer zoom); refaz só se ficou grossa demais pra vista atual
+    if (e && !(rm && e.rm < rm * 0.6)) { wcCache.delete(key); wcCache.set(key, e); return e; }
+    if (e) { wcCache.delete(key); wcBytes -= e.bytes; e.cv.width = e.cv.height = 0; }
+    if (!mk) { mk = wcMask(st, rm); wcSeg(mk, st.p); }
+    if (!(mk.x1 >= mk.x0)) return null;
+    var P = 2, gx0 = mk.x0 - P, gy0 = mk.y0 - P, w = mk.x1 - mk.x0 + 1 + 2 * P, h = mk.y1 - mk.y0 + 1 + 2 * P, v = wcVar(st);
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var cc = cv.getContext('2d'), C = 256;
+    for (var y = 0; y < h; y += C) for (var x = 0; x < w; x += C) {
+      var cw = Math.min(C, w - x), ch = Math.min(C, h - y);
+      cc.drawImage(wcShape(mk, v, gx0 + x, gy0 + y, cw, ch), 0, 0, cw, ch, x, y, cw, ch);
+    }
+    e = { cv: cv, gx0: gx0, gy0: gy0, w: w, h: h, mpx: mk.mpx, rm: mk.rm, bytes: w * h * 4 };
+    wcCache.set(key, e); wcBytes += e.bytes;
+    while (wcBytes > WC_BUDGET && wcCache.size > 1) {
+      var old = wcCache.keys().next().value, oe = wcCache.get(old);
+      wcCache.delete(old); wcBytes -= oe.bytes; oe.cv.width = oe.cv.height = 0;
+    }
+    return e;
+  }
+  var tintScr = null;
   function scratch(w, h) {
     if (!tintScr) tintScr = document.createElement('canvas');
     if (tintScr.width < w || tintScr.height < h) { tintScr.width = Math.max(tintScr.width, w); tintScr.height = Math.max(tintScr.height, h); }
@@ -1089,32 +1249,40 @@
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, w, h);
     return c;
   }
-  /** Pinta o pergaminho tingido onde a máscara (já em sc, transformação mundo→px) tem cobertura. */
-  function tintColorize(sc, tid, r) {
-    var t = terrainInfo(tid), pat = patternFor(sc, t.id);
-    if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([1, 0, 0, 1, 0, 0]));
-    var m = sc.getTransform();
+  /** Máscara moldada (src, origem gx0/gy0 em px da máscara) → textura do material no rascunho.
+   *  m = transformação mundo→px do alvo; lim = retângulo do alvo a que se limitar (opcional). */
+  function wcPrepare(m, TW, TH, st, src, gx0, gy0, w, h, mpx, lim) {
+    var k = mpx * m.a, X0 = gx0 * k + m.e, Y0 = gy0 * k + m.f;
+    var x0 = Math.max(0, Math.floor(X0)), y0 = Math.max(0, Math.floor(Y0)), x1 = Math.min(TW, Math.ceil(X0 + w * k)), y1 = Math.min(TH, Math.ceil(Y0 + h * k));
+    if (lim) { x0 = Math.max(x0, lim[0]); y0 = Math.max(y0, lim[1]); x1 = Math.min(x1, lim[2]); y1 = Math.min(y1, lim[3]); }
+    if (x1 <= x0 || y1 <= y0) return null;
+    var r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, sc = scratch(r.w, r.h), v = wcVar(st);
+    sc.imageSmoothingEnabled = true; if ('imageSmoothingQuality' in sc) sc.imageSmoothingQuality = 'medium';
+    sc.drawImage(src, 0, 0, w, h, X0 - r.x, Y0 - r.y, w * k, h * k);
+    sc.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
+    var t = terrainInfo(st.t), pat = patternFor(sc, t.id);
+    if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') {
+      var ca = Math.cos(v.rot) * v.sc, sa = Math.sin(v.rot) * v.sc;
+      pat.setTransform(new DOMMatrix([ca, sa, -sa, ca, v.ox, v.oy]));
+    }
     sc.globalCompositeOperation = 'source-in'; sc.fillStyle = pat || t.base;
-    sc.fillRect((-m.e) / m.a, (-m.f) / m.d, r.w / m.a, r.h / m.d);
-    sc.globalCompositeOperation = 'source-over';
+    sc.fillRect(-(m.e - r.x) / m.a, -(m.f - r.y) / m.d, r.w / m.a, r.h / m.d);
+    sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalCompositeOperation = 'source-over';
+    r.alpha = tintOpacity(st) * v.ov;
+    return r;
   }
-  function tintOpacity(st) { return st.o > 0 && st.o < 1 ? st.o : 1; }
-  /** Traço de tingimento inteiro em c (ctx com a transformação mundo→px). */
+  /** Traço de aquarela inteiro em c (ctx com a transformação mundo→px). */
   function renderTintStroke(c, st) {
     if (st.fill) { paintAny(c, st, c.getTransform().a); return; }
-    var m = c.getTransform(), r = pxRect(m, st.p, tintRadius(st), c.canvas.width, c.canvas.height);
+    var e = wcEntry(st, null, wcRm(st, c.getTransform().a)); if (!e) return;
+    var r = wcPrepare(c.getTransform(), c.canvas.width, c.canvas.height, st, e.cv, e.gx0, e.gy0, e.w, e.h, e.mpx, null);
     if (!r) return;
-    var sc = scratch(r.w, r.h);
-    sc.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
-    tintDabs(sc, st, st.p, -1);
-    tintColorize(sc, st.t, r);
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = tintOpacity(st); c.globalCompositeOperation = 'source-over';
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = r.alpha; c.globalCompositeOperation = 'source-over';
     c.drawImage(tintScr, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h); c.restore();
   }
-  // Tingimento AO VIVO: no começo do traço o mapa é separado em "embaixo" (terra + tingimentos), "em
-  // cima" (outros traços + tinta da costa) e a máscara da terra; a cada quadro só o retângulo em volta
-  // do trecho novo é recomposto (embaixo + traço recortado pela terra + em cima). Antes cada movimento
-  // recompunha a tela inteira, e o mouse "pulava" do primeiro ao último ponto.
+  // AO VIVO: no começo do traço o mapa é separado em "embaixo" (terra + aquarelas), "em cima" (outros
+  // traços + tinta da costa) e a máscara da terra; a cada quadro só os retângulos em volta do trecho
+  // novo são moldados e recompostos (embaixo + aquarela recortada pela terra + em cima).
   var liveTintBufs = null;
   function liveBuf(i, w, h) {
     liveTintBufs = liveTintBufs || [];
@@ -1124,8 +1292,8 @@
   }
   function startLiveTint(map, st) {
     var W = canvas.width / dpr, H = canvas.height / dpr, tw = terrainCache.width, th = terrainCache.height, k = tw / W, z = view.z * k;
-    var lt = { carry: -1, z: z, chart: chartMode(map) };
-    lt.A = liveBuf(0, tw, th); lt.L = liveBuf(1, tw, th);
+    var lt = { z: z, chart: chartMode(map), mk: wcMask(st, wcRm(st, z)), v: wcVar(st) };
+    lt.A = liveBuf(0, tw, th);
     if (lt.chart) {
       buildChartMid(map, view, W, H, tw, th);
       composeChart(lt.A, map, view, k, 'below');
@@ -1137,40 +1305,49 @@
     } else {
       lt.A.getContext('2d').drawImage(terrainCache, 0, 0);
     }
-    lt.L.getContext('2d').setTransform(z, 0, 0, z, -view.x * z, -view.y * z);
     return lt;
   }
   function liveTintSeg(lt, st, pts) {
-    var lc = lt.L.getContext('2d');
-    lt.carry = tintDabs(lc, st, pts, lt.carry);
-    var r = pxRect(lc.getTransform(), pts, tintRadius(st), lt.L.width, lt.L.height);
+    // em grupos de no máximo ~4 raios: um movimento rápido na diagonal não vira um retângulo enorme
+    var lim = lt.mk.rm * 4 * lt.mk.mpx, i = 0, n = pts.length;
+    if (n <= 2) { liveTintRect(lt, st, wcSeg(lt.mk, pts)); return; }
+    while (i < n - 2) {
+      var j = i + 2, x0 = pts[i], x1 = pts[i], y0 = pts[i + 1], y1 = pts[i + 1];
+      while (j < n) {
+        x0 = Math.min(x0, pts[j]); x1 = Math.max(x1, pts[j]); y0 = Math.min(y0, pts[j + 1]); y1 = Math.max(y1, pts[j + 1]);
+        if (j > i + 2 && (x1 - x0 > lim || y1 - y0 > lim)) break;
+        j += 2;
+      }
+      var end = Math.min(j, n);
+      liveTintRect(lt, st, wcSeg(lt.mk, pts.slice(i, end)));
+      i = end - 2;
+    }
+  }
+  function liveTintRect(lt, st, d) {
+    if (!d) return;
+    var P = 3, gx0 = d[0] - P, gy0 = d[1] - P, w = d[2] - d[0] + 1 + 2 * P, h = d[3] - d[1] + 1 + 2 * P;
+    var src = wcShape(lt.mk, lt.v, gx0, gy0, w, h);
+    var m = { a: lt.z, d: lt.z, e: -view.x * lt.z, f: -view.y * lt.z }, k = lt.mk.mpx * lt.z;
+    var lim = [Math.floor((d[0] - 1) * k + m.e), Math.floor((d[1] - 1) * k + m.f), Math.ceil((d[2] + 2) * k + m.e), Math.ceil((d[3] + 2) * k + m.f)];
+    var r = wcPrepare(m, terrainCache.width, terrainCache.height, st, src, gx0, gy0, w, h, lt.mk.mpx, lim);
     if (!r) return;
-    var sc = scratch(r.w, r.h);
-    sc.drawImage(lt.L, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-    sc.setTransform(lt.z, 0, 0, lt.z, -view.x * lt.z - r.x, -view.y * lt.z - r.y);
-    tintColorize(sc, st.t, r);
-    sc.setTransform(1, 0, 0, 1, 0, 0);
-    if (lt.M) { sc.globalCompositeOperation = 'destination-in'; sc.drawImage(lt.M, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h); sc.globalCompositeOperation = 'source-over'; }
+    if (lt.M) { var sc = tintScr.getContext('2d'); sc.globalCompositeOperation = 'destination-in'; sc.drawImage(lt.M, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h); sc.globalCompositeOperation = 'source-over'; }
     var c = terrainCache.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     c.clearRect(r.x, r.y, r.w, r.h);
     c.drawImage(lt.A, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
-    c.globalAlpha = tintOpacity(st); c.drawImage(tintScr, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h); c.globalAlpha = 1;
+    c.globalAlpha = r.alpha; c.drawImage(tintScr, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h); c.globalAlpha = 1;
     if (lt.B) c.drawImage(lt.B, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
   }
-  /** Fim do traço na Carta: a máscara pronta vai pra camada de tingimentos (sem refazer as outras). */
+  /** Fim do traço: a máscara vira entrada do cache; na Carta o traço vai direto pra camada de
+   *  aquarelas (sem refazer os outros traços). */
   function commitLiveTint(lt, st) {
-    if (!lt.chart || !chartMid || chartMid.tint.width !== lt.L.width || chartMid.tint.height !== lt.L.height) return false;
-    var r = pxRect(lt.L.getContext('2d').getTransform(), st.p, tintRadius(st), lt.L.width, lt.L.height);
-    if (r) {
-      var sc = scratch(r.w, r.h);
-      sc.drawImage(lt.L, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-      sc.setTransform(lt.z, 0, 0, lt.z, -view.x * lt.z - r.x, -view.y * lt.z - r.y);
-      tintColorize(sc, st.t, r);
-      var tc = chartMid.tint.getContext('2d');
-      tc.save(); tc.setTransform(1, 0, 0, 1, 0, 0); tc.globalAlpha = tintOpacity(st); tc.globalCompositeOperation = 'source-over';
-      tc.drawImage(tintScr, 0, 0, r.w, r.h, r.x, r.y, r.w, r.h); tc.restore();
-    }
+    wcEntry(st, lt.mk); lt.mk = null;
+    if (!lt.chart || !chartMid || chartMid.tint.width !== terrainCache.width || chartMid.tint.height !== terrainCache.height) return false;
+    var tc = chartMid.tint.getContext('2d');
+    tc.setTransform(lt.z, 0, 0, lt.z, -view.x * lt.z, -view.y * lt.z);
+    renderTintStroke(tc, st);
+    tc.setTransform(1, 0, 0, 1, 0, 0);
     return true;
   }
 
@@ -1608,7 +1785,7 @@
     drawQueued = true;
     (global.requestAnimationFrame || setTimeout)(function () { drawQueued = false; draw(); });
   }
-  var cacheView = null, cacheContent = '', settleTimer = null;
+  var cacheView = null, cacheContent = '', settleTimer = null, settledKey = '';
   /** O que o terreno desenhado depende, fora a vista. */
   function contentKey(map) { return [map.id, canvas.width, canvas.height, map.strokes.length, map._sv || 0, map.kind === 'hex' ? JSON.stringify(map.hex.tiles).length : 0].join('|'); }
   function syncTerrainCache(map) {
@@ -1617,8 +1794,8 @@
     if (key === terrainKey) return;
     clearTimeout(settleTimer);
     var W = canvas.width / dpr, H = canvas.height / dpr;
-    renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key;
-    cacheView = { x: view.x, y: view.y, z: view.z }; cacheContent = contentKey(map);
+    renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
+    cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = contentKey(map);
   }
   function viewKey(map) { return [map.id, view.x.toFixed(2), view.y.toFixed(2), view.z.toFixed(5), canvas.width, canvas.height, map.strokes.length, map._sv || 0].join('|'); }
 
@@ -1634,15 +1811,22 @@
     if (key !== terrainKey && !(draft && draft.type === 'stroke')) {
       // Só a vista mudou (arrastar / zoom)? Reaproveita o terreno já pintado, deslocado/escalado, e
       // repinta de verdade quando a vista para — repintar todos os traços a cada quadro travava.
-      var content = contentKey(map);
-      if (cacheView && cacheContent === content && terrainKey) {
-        var k = view.z / cacheView.z;
-        xform = { dx: (cacheView.x - view.x) * view.z, dy: (cacheView.y - view.y) * view.z, s: k };
+      var content = contentKey(map), oldXf = cacheView && terrainKey !== '' ? { dx: (cacheView.x - view.x) * view.z, dy: (cacheView.y - view.y) * view.z, s: view.z / cacheView.z } : null;
+      if (settledKey && settledKey !== key) settledKey = '';
+      if (cacheView && cacheContent === content && terrainKey && !settledKey) {
+        xform = oldXf;
         clearTimeout(settleTimer);
-        settleTimer = setTimeout(function () { terrainKey = ''; requestDraw(); }, 140);
+        settleTimer = setTimeout(function () { settledKey = viewKey(map); requestDraw(); }, 140);
+      } else if (chartMode(map) && oldXf && cacheView.map === map.id) {
+        // Carta: refaz as camadas em etapas de ≤6 ms por quadro, mostrando a imagem anterior enquanto
+        // isso (antes, com muitos traços, a tela parava ~0,2 s depois do zoom ou do desfazer)
+        if (midJobStep(map, view, W, H, terrainCache.width, terrainCache.height, 6)) {
+          renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
+          cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
+        } else { xform = oldXf; requestDraw(); }
       } else {
-        renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key;
-        cacheView = { x: view.x, y: view.y, z: view.z }; cacheContent = content;
+        renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
+        cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
       }
     }
     var terrainImg = terrainCache;
@@ -1839,7 +2023,7 @@
       var before = JSON.stringify(map);
       var st = { id: mid('st'), t: tool === 'eraser' ? 'erase' : (tool === 'decal' ? ui.decal : ui.terrain), s: ui.brush, p: [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10] };
       if (ui.opacity < 1) st.o = ui.opacity;
-      var tintLive = tool === 'brush' && (chartMode(map) ? isTint(st.t) : terrainInfo(st.t).soft);
+      var tintLive = tool === 'brush' && isTint(st.t);
       if (tintLive) st.f = ui.flow;
       var lt = tintLive ? startLiveTint(map, st) : null; // antes de entrar na lista: as camadas são do mapa sem ele
       map.strokes.push(st);
@@ -2049,8 +2233,10 @@
     if (!draft || draft.type !== 'stroke') return;
     if (draft.raf) { cancelAnimationFrame(draft.raf); draft.raf = 0; }
     if (draft.paintFrom == null) return;
-    var from = draft.paintFrom; draft.paintFrom = null;
+    var from = draft.paintFrom, t0 = performance.now(); draft.paintFrom = null;
     paintIncremental(map, draft.st, from);
+    // medição (testes): tempo de cada atualização de pintura, últimas 300
+    var A = GDC.ui.atlas; if (A) { A.paintMs = A.paintMs || []; A.paintMs.push(performance.now() - t0); if (A.paintMs.length > 300) A.paintMs.shift(); }
   }
 
   function onPointerUp() {
@@ -2083,9 +2269,11 @@
     if (draft && (draft.type === 'stroke' || draft.type === 'scatter') && map) {
       var hh = hist(map); hh.u.push(draft.before); if (hh.u.length > 60) hh.u.shift(); hh.r = [];
       var committed = draft.lt && commitLiveTint(draft.lt, draft.st);
+      var midOk = !committed && draft.st && (draft.st.t === 'land' || cutsLand(draft.st)) && chartMode(map) && chartMid && terrainCache && chartMid.key === midKey(map, view, terrainCache.width, terrainCache.height);
       map._sv = (map._sv || 0) + 1;
       // Carta: o traço já está na camada de tingimentos — só a chave muda (não refaz os outros traços)
-      if (committed) chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
+      // (Terra/Mar/borracha também: a costa e os apagamentos já foram feitos trecho a trecho)
+      if (committed || midOk) chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
       draft = null; terrainKey = ''; changed({ noPanel: true });
     }
     drag = null;
@@ -2346,7 +2534,7 @@
       }
       if (t !== 'fill') html += range('brush', 10, 800, 5, ui.brush, 'Tamanho');
       html += range('opacity', 0.05, 1, 0.05, ui.opacity, 'Opacidade', pct);
-      if (t === 'brush' && (isTint(ui.terrain) || terrainInfo(ui.terrain).soft)) html += range('flow', 0.05, 1, 0.05, ui.flow, '<span title="Quanto cada passada cobre: baixa = véu suave que encorpa com mais passadas; alta = cor cheia de primeira">Força</span>', pct);
+      if (t === 'brush' && isTint(ui.terrain)) html += range('flow', 0.05, 1, 0.05, ui.flow, '<span title="Quanto cada passada cobre: baixa = véu suave que encorpa com mais passadas; alta = cor cheia de primeira">Força</span>', pct);
       if (t === 'fill') html += '<span class="text-xs text-muted">Preenche até a borda de outro terreno ou do mapa</span>';
     } else if (t === 'decal') {
       var decIds = ui.recentDecal.filter(function (id) { return PACK_BR[id]; });

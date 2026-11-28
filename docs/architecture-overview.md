@@ -262,14 +262,22 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   Terra/Mar/borracha refaz só o retângulo em volta (`coastAddSegment` → 1×/quadro, ~10–20 ms), então a
   topografia aparece enquanto se pinta. Camadas de tela em cache (`chartMid`: tingimentos sem recorte e
   outros traços); `composeChart` junta terra → tingimentos recortados pela terra (também ao vivo) →
-  outros → tinta. Tingimento (`renderTintStroke`): discos macios (sprite gaussiano, a cada 18% do raio)
-  numa máscara do traço, que recebe o pergaminho tingido e entra com a opacidade do traço; "Força"
-  (`st.f`, fluxo 0–1, padrão 0,5) = alfa de cada disco. Ao vivo (`startLiveTint`/`liveTintSeg`): o mapa
-  é separado em embaixo/em cima/máscara da terra no início do traço e cada quadro recompõe só o
-  retângulo do trecho novo; ao soltar a máscara vai pra `chartMid.tint` (`commitLiveTint`) sem refazer
-  os outros traços. Pontos do mouse/Pencil via `getCoalescedEvents`, pintura 1×/quadro
-  (`flushStrokePaint`). Mar/borracha também apagam os tingimentos de baixo (terra repintada volta
-  limpa). Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 5. Export PNG: a imagem da
+  outros → tinta. Pincéis de terreno em aquarela (`renderTintStroke`, nos dois modos): máscara de
+  cobertura por traço em Float32 (blocos 128², só onde o pincel passa; raio da máscara 24–56 px conforme
+  o zoom, `wcRm`), discos macios a cada 18% do raio, "Força" (`st.f`) = cobertura de cada disco.
+  Moldagem (`wcShape`) com ruído fBm 256² ancorado ao mundo: borda irregular com transição gradual,
+  fragmentos na faixa de transição, mancha leve no miolo (o material de baixo aparece um pouco). Textura
+  do material: `assets/aquarela/*.webp` (ladrilhos contínuos feitos das manchas PNG do Renato, Moisan
+  periódico+suave; Campo e terrenos sem textura usam o pergaminho tingido), com escala/giro/posição/
+  opacidade sorteados por traço (`wcVar`, semente = id). Máscaras prontas num cache LRU (`wcCache`,
+  teto 96 MB, independente de zoom/posição). Ao vivo (`startLiveTint`/`liveTintSeg`): o mapa é separado
+  em embaixo/em cima/máscara da terra e cada quadro molda e recompõe só retângulos de até ~4 raios em
+  volta do trecho novo (~1–3 ms); ao soltar a máscara vai pro cache e, na Carta, direto pra
+  `chartMid.tint`. Pontos do mouse/Pencil via `getCoalescedEvents`, pintura 1×/quadro
+  (`flushStrokePaint`). Reconstrução das camadas (zoom, desfazer) em etapas de ≤6 ms por quadro
+  (`midJobStep`, canvases reserva trocados no fim) mostrando a imagem anterior; soltar Terra/Mar/
+  borracha não refaz as camadas. Mar/borracha também apagam as aquarelas de baixo. Medições pros
+  testes em `GDC.ui.atlas`: `paintMs`, `lastTerrainMs`, `lastCoastBuildMs`, `coastSegMs`. Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 5. Export PNG: a imagem da
   costa é ampliada (fica um pouco macia em 8K).
 - Caminhos do Atlas no estilo do Map Scribe (`strokePathKind`): Rio (azul com contorno escuro), Estrada
   (tracejado marrom), Rota (tracinhos vermelhos; id antigo `trail`) e Fronteira (traço-ponto). Tipos em
