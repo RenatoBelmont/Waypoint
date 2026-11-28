@@ -673,8 +673,11 @@
     var classes = { erase: 0 }, nextClass = 1;
     var idOf = function (tid) { if (classes[tid] === undefined) classes[tid] = nextClass++; return classes[tid]; };
     var colOf = function (k) { return k === 0 ? 'rgb(0,0,0)' : 'rgb(' + ((k - 1) % 12 + 1) * 20 + ',' + (Math.floor((k - 1) / 12) + 1) * 20 + ',0)'; };
+    // Carta + balde de Terra/Mar: só a forma da terra conta (aquarelas e outros traços não são borda)
+    var coastOnly = chartMode(map) && (terrain === 'land' || terrain === 'sea');
     map.strokes.forEach(function (st) {
-      var col = colOf(st.t === 'erase' ? 0 : idOf(st.t));
+      if (coastOnly && !(st.t === 'land' || cutsLand(st))) return;
+      var col = colOf(st.t === 'erase' || (coastOnly && st.t === 'sea') ? 0 : idOf(st.t));
       if (isDecal(st)) {
         // carimbos de pincel também são limite: silhueta (alfa) pintada com a cor da classe
         var dc = document.createElement('canvas'); dc.width = gw; dc.height = gh;
@@ -709,6 +712,7 @@
       target = Number(best);
     }
     if (classes[terrain] !== undefined && target === classes[terrain]) return { error: 'Essa área já é desse terreno.' };
+    if (coastOnly && terrain === 'sea' && target === 0) return { error: 'Essa área já é mar.' };
     var mask = new Uint8Array(gw * gh), q = [start], n = 0, x0 = gw, y0 = gh, x1 = -1, y1 = -1;
     mask[start] = 1;
     while (q.length) {
@@ -769,6 +773,15 @@
   function cutsLand(st) { return st.t === 'sea' || st.t === 'erase'; }
   /** Apaga aquarelas sob um traço de Terra/Mar/borracha com borda macia: discos de borda gaussiana
    *  ao longo do traço (destination-out), que somam sem degraus nem anéis. ctx em coordenadas do mundo. */
+  /** Apaga sob um preenchimento (balde) de Terra/Mar: a máscara do balde com destination-out. Antes ia
+   *  por paintAny com o "material" erase, que não existe — o app trocava por Areia e o balde de Terra/Mar
+   *  pintava areia por cima de tudo. */
+  function eraseFill(c, st) {
+    var f = st.fill;
+    c.save(); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 1; c.imageSmoothingEnabled = true;
+    c.drawImage(decodeMask(f), f.x, f.y, f.w * f.r, f.h * f.r);
+    c.restore();
+  }
   var ERASE_DAB = null;
   function eraseTint(c, s, pts) {
     if (!ERASE_DAB) {
@@ -1064,8 +1077,8 @@
     if (chartMid && chartMid.key === key) { midJob = null; return true; }
     if (!midJob || midJob.key !== key) {
       var mk = function () { var cv = document.createElement('canvas'); cv.width = tw; cv.height = th; return cv; };
-      var cm = midJob ? midJob.cm : midSpare;
-      if (!cm || cm === chartMid || cm.tint.width !== tw || cm.tint.height !== th) cm = { tint: mk(), other: mk() };
+      var cm = midJob ? midJob.cm : null;
+      if (!cm || cm.tint.width !== tw || cm.tint.height !== th) cm = { tint: mk(), other: mk() };
       var z0 = v.z * tw / W;
       [cm.tint, cm.other].forEach(function (cv) { var cc = cv.getContext('2d'); cc.setTransform(1, 0, 0, 1, 0, 0); cc.globalAlpha = 1; cc.globalCompositeOperation = 'source-over'; cc.clearRect(0, 0, tw, th); cc.setTransform(z0, 0, 0, z0, -v.x * z0, -v.y * z0); });
       midJob = { key: key, cm: cm, i: 0, z: z0 };
@@ -1076,16 +1089,20 @@
       // Terra apaga as aquarelas de baixo: textura pintada no mar não reaparece quando a terra chega, e
       // passar Terra por cima de um bioma volta ao chão padrão
       // (só se já houver aquarela antes: terra pintada primeiro, o caso comum, não custa nada)
-      if (st.t === 'land') { if (job.tint) { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); } continue; }
+      if (st.t === 'land') { if (job.tint) { if (!st.fill) eraseTint(tc, st.s, st.p); else eraseFill(tc, st); } continue; }
       if (isTint(st.t)) { renderTintStroke(tc, st); job.tint = true; }
       else {
         // Mar/borracha apagam também as aquarelas de baixo: terra repintada depois volta limpa
-        if (cutsLand(st) && job.tint) { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); }
-        oc.save(); clipPaper(oc, map); paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z); oc.restore();
+        if (cutsLand(st) && job.tint) { if (!st.fill) eraseTint(tc, st.s, st.p); else eraseFill(tc, st); }
+        oc.save(); clipPaper(oc, map);
+        if (cutsLand(st) && st.fill) eraseFill(oc, st); else paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z);
+        oc.restore();
       }
       if (budget && performance.now() - t0 > budget) return false;
     }
-    if (chartMid && chartMid.tint.width === tw && chartMid.tint.height === th) midSpare = chartMid;
+    // a camada antiga é solta na hora (o iPad tem teto de memória de canvas: passando dele o Safari
+    // deixa canvases em branco sem aviso — não guardamos mais um par reserva do tamanho da tela)
+    if (chartMid && chartMid !== job.cm) { chartMid.tint.width = chartMid.tint.height = 0; chartMid.other.width = chartMid.other.height = 0; }
     chartMid = job.cm; chartMid.key = key; midJob = null;
     return true;
   }
@@ -1281,7 +1298,7 @@
     return wcShapeCv;
   }
   // Cache LRU das máscaras prontas (alfa), por traço; teto de memória.
-  var wcCache = new Map(), wcBytes = 0, WC_BUDGET = 96 * 1024 * 1024;
+  var wcCache = new Map(), wcBytes = 0, WC_BUDGET = (global.matchMedia && global.matchMedia('(pointer: coarse)').matches ? 40 : 96) * 1024 * 1024; // iPad: teto de memória de canvas menor
   function wcKey(st) { return st.id + '|' + st.p.length + '|' + st.s + '|' + tintFlow(st); }
   function wcEntry(st, mk, rm) {
     var key = wcKey(st), e = wcCache.get(key);
@@ -1353,6 +1370,12 @@
     var cv = liveTintBufs[i] || (liveTintBufs[i] = document.createElement('canvas'));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } else { var c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, w, h); }
     return cv;
+  }
+  /** Solta os buffers do traço ao vivo (3 canvases do tamanho da tela) quando o traço termina. */
+  function releaseLiveBufs() {
+    (liveTintBufs || []).forEach(function (cv) { if (cv) { cv.width = 0; cv.height = 0; } });
+    if (liveLayer) { liveLayer.width = 0; liveLayer.height = 0; }
+    if (liveComp) { liveComp.width = 0; liveComp.height = 0; }
   }
   function startLiveTint(map, st) {
     var W = canvas.width / dpr, H = canvas.height / dpr, tw = terrainCache.width, th = terrainCache.height, k = tw / W, z = view.z * k;
@@ -2351,7 +2374,7 @@
       // Carta: o traço já está na camada de tingimentos — só a chave muda (não refaz os outros traços)
       // (Terra/Mar/borracha também: a costa e os apagamentos já foram feitos trecho a trecho)
       if (committed || midOk) chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
-      draft = null; terrainKey = ''; changed({ noPanel: true });
+      draft = null; terrainKey = ''; releaseLiveBufs(); changed({ noPanel: true });
     }
     drag = null;
   }
@@ -3008,7 +3031,11 @@
     var keep = { mid: chartMid, spare: midSpare, job: midJob };
     chartMid = null; midSpare = null; midJob = null;
     try { drawScene(c, map, v, W, H, {}); }
-    finally { chartMid = keep.mid; midSpare = keep.spare; midJob = keep.job; tintTmp = null; tintScr = null; opTmp = null; fillTmp = null; }
+    finally {
+      if (chartMid && chartMid !== keep.mid) { chartMid.tint.width = chartMid.tint.height = 0; chartMid.other.width = chartMid.other.height = 0; }
+      [tintTmp, tintScr, opTmp, fillTmp].forEach(function (cv) { if (cv) { cv.width = 0; cv.height = 0; } });
+      chartMid = keep.mid; midSpare = keep.spare; midJob = keep.job; tintTmp = null; tintScr = null; opTmp = null; fillTmp = null;
+    }
     cv.toBlob(function (blob) {
       if (!blob) return;
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
