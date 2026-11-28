@@ -2127,12 +2127,24 @@
     return false;
   }
   /** Peças da célula (cx, cy): só geometria e sorteio, independente de zoom. */
+  /** Ponto dentro do mapa (com folga pra peça não passar da moldura) e, na Carta, em terra firme
+   *  (distância à costa > 6 unidades: o Campo pintado no mar não aparece, então a decoração também não). */
+  function decoGround(map) {
+    var b = mapBounds(map), cs = chartMode(map) ? ensureCoast(map) : null, R2 = map.kind === 'radial' ? Math.pow(map.radial.R * 1.12 - 14, 2) : 0;
+    return function (x, y, hw) {
+      if (R2) { if (x * x + y * y > R2) return false; }
+      else if (x - hw < b.x + 4 || x + hw > b.x + b.w - 4 || y < b.y + 14 || y > b.y + b.h - 4) return false;
+      if (!cs) return true;
+      var X = Math.floor((x - cs.ox) / cs.rpx), Y = Math.floor((y - cs.oy) / cs.rpx);
+      return X >= 0 && Y >= 0 && X < cs.W && Y < cs.H && cs.D[Y * cs.W + X] > 6;
+    };
+  }
   function decoCellItems(map, cx, cy, list) {
-    var seed = hashStr(map.id) % 100000, R = rng(hashStr(map.id + ':' + cx + ':' + cy)), out = [], X0 = cx * DECO_CELL, Y0 = cy * DECO_CELL;
+    var ground = decoGround(map), seed = hashStr(map.id) % 100000, R = rng(hashStr(map.id + ':' + cx + ':' + cy)), out = [], X0 = cx * DECO_CELL, Y0 = cy * DECO_CELL;
     function pick(cat) { var a = DECO[cat]; return a[Math.floor(R() * a.length)]; }
     function add(cat, x, y, sc, rank) {
-      if (!meadowAt(list, x, y)) return;
       var pc = pick(cat), s = DECO_PX * sc;
+      if (!meadowAt(list, x, y) || !ground(x, y, pc[1] * s / 2)) return;
       out.push({ id: pc[0], x: x, y: y, w: pc[1] * s, h: pc[2] * s, flip: cat !== 'stone' && R() < .5, rot: (R() - .5) * .16, rank: rank });
     }
     // fundo: tufos (e alguns arbustos/terra) numa grade com jitter, densidade por ruído de mundo
@@ -2148,7 +2160,7 @@
     var nCl = Math.floor(R() * 3.2 * (.4 + decoNoise(seed + 3, X0 + DECO_CELL / 2, Y0 + DECO_CELL / 2, 900)));
     for (var c = 0; c < nCl; c++) {
       var ccx = X0 + R() * DECO_CELL, ccy = Y0 + R() * DECO_CELL, kind = R(), rank = R() * .6;
-      if (kind < .5) { var fid = pick('flower')[0], nf = 2 + Math.floor(R() * 5); for (var f = 0; f < nf; f++) { var a = R() * 6.283, d = Math.sqrt(R()) * 50; if (meadowAt(list, ccx + Math.cos(a) * d, ccy + Math.sin(a) * d * .6)) out.push({ id: R() < .75 ? fid : pick('flower')[0], x: ccx + Math.cos(a) * d, y: ccy + Math.sin(a) * d * .6, w: 0, h: 0, sc: .55 + R() * .4, flip: R() < .5, rot: (R() - .5) * .12, rank: rank + f * .04 }); } }
+      if (kind < .5) { var fid = pick('flower')[0], nf = 2 + Math.floor(R() * 5); for (var f = 0; f < nf; f++) { var a = R() * 6.283, d = Math.sqrt(R()) * 50; if (meadowAt(list, ccx + Math.cos(a) * d, ccy + Math.sin(a) * d * .6) && ground(ccx + Math.cos(a) * d, ccy + Math.sin(a) * d * .6, 14)) out.push({ id: R() < .75 ? fid : pick('flower')[0], x: ccx + Math.cos(a) * d, y: ccy + Math.sin(a) * d * .6, w: 0, h: 0, sc: .55 + R() * .4, flip: R() < .5, rot: (R() - .5) * .12, rank: rank + f * .04 }); } }
       else if (kind < .78) { var ns = 1 + Math.floor(R() * 3); for (var t = 0; t < ns; t++) add('stone', ccx + (R() - .5) * 60, ccy + (R() - .5) * 26, t ? .45 + R() * .3 : .7 + R() * .4, rank + t * .05); add('grass', ccx + 14, ccy + 6, .6, rank + .1); }
       else { add('dirt', ccx, ccy, .8 + R() * .5, rank); add('stone', ccx + (R() - .5) * 30, ccy + (R() - .3) * 10, .35 + R() * .2, rank + .05); }
     }
@@ -2174,6 +2186,8 @@
     if (decoSigs.ver !== ver) decoSigs = { ver: ver, cells: {} };
     var cx0 = Math.floor(v.x / DECO_CELL), cy0 = Math.floor(v.y / DECO_CELL), cx1 = Math.floor((v.x + W / v.z) / DECO_CELL), cy1 = Math.floor((v.y + H / v.z) / DECO_CELL);
     var t0 = performance.now(), pending = false, maxMs = budgetMs || 6, nDrawn = 0;
+    var T0 = c.getTransform(); // recorte na moldura do mapa (em coordenadas do mundo), depois volta à transformação da tela
+    c.save(); c.translate(-v.x * v.z, -v.y * v.z); c.scale(v.z, v.z); clipPaper(c, map); c.setTransform(T0);
     var vx0 = v.x - 40, vy0 = v.y - 40, vx1 = v.x + W / v.z + 40, vy1 = v.y + H / v.z + 40; // folga das peças que passam da borda
     cx0 = Math.floor(vx0 / DECO_CELL); cy0 = Math.floor(vy0 / DECO_CELL); cx1 = Math.floor(vx1 / DECO_CELL); cy1 = Math.floor(vy1 / DECO_CELL);
     for (var cy = cy0; cy <= cy1; cy++) for (var cx = cx0; cx <= cx1; cx++) {
@@ -2206,6 +2220,7 @@
       } else { decoCells.delete(full); decoCells.set(full, e); sig.last = e; } // LRU: usado agora
       if (e && !e.empty) { var p = toScreen(e.x, e.y, v); c.drawImage(e.cv, p[0], p[1], e.s * v.z, e.s * v.z); nDrawn++; }
     }
+    c.restore();
     if (pending) requestDraw();
     if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.decoCells = nDrawn; // medição (testes)
   }
