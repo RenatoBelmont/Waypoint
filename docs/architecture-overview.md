@@ -276,7 +276,7 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   `chartMid.tint`. Pontos do mouse/Pencil via `getCoalescedEvents`, pintura 1×/quadro
   (`flushStrokePaint`). Reconstrução das camadas (zoom, desfazer) em etapas de ≤6 ms por quadro
   (`midJobStep`, canvases reserva trocados no fim) mostrando a imagem anterior; soltar Terra/Mar/
-  borracha não refaz as camadas. Mar/borracha também apagam as aquarelas de baixo. Medições pros
+  borracha não refaz as camadas. Terra, Mar e borracha apagam as aquarelas de baixo com borda macia (`eraseTint`, discos gaussianos): textura pintada no mar não reaparece quando a terra chega, e Terra sobre um bioma volta ao chão padrão (é o jeito de apagar texturas). Campo usa a textura `assets/aquarela/meadow.webp`. Ondas do mar aberto (`waveAt`): tracinhos "~" finos e espaçados na tinta da costa, além da última linha d'água. Barra de opções: controles extras (opacidade, força, textura, giro) atrás de um ">" (`ui.moreOpts`, lembrado em `gdc:atlasMoreOpts`). Medições pros
   testes em `GDC.ui.atlas`: `paintMs`, `lastTerrainMs`, `lastCoastBuildMs`, `coastSegMs`. Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 6 (rev. 5 `st.f`, rev. 6 `st.ts`; `normalizeAtlasMap` guarda os dois). Exemplo "Mapa de mundo" (`buildWorldExample`) no estilo Carta: continente por anéis de Terra num contorno irregular, lago/baía/enseada de Mar, biomas em aquarela, os 4 tipos de caminho. Export PNG: a imagem da
   costa é ampliada (fica um pouco macia em 8K).
 - Caminhos do Atlas no estilo do Map Scribe (`strokePathKind`): Rio (azul com contorno escuro), Estrada

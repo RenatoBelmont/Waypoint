@@ -24,7 +24,7 @@
   var TERRAINS = [
     { id: 'land', label: 'Terra', base: '#efcf96', paper: true },
     { id: 'sea', label: 'Mar', base: '#c9dde0', paper: true },
-    { id: 'meadow', label: 'Campo (aquarela)', base: '#bfd08c', paper: true, soft: true },
+    { id: 'meadow', label: 'Campo', base: '#bfd08c', paper: true, soft: true },
     { id: 'sand', label: 'Areia', base: '#d8bf8a', fleck: '#b89a62', kind: 'dots', paper: true },
     { id: 'rock', label: 'Rocha', base: '#8c8479', fleck: '#5f574d', kind: 'cracks', paper: true },
     { id: 'scorched', label: 'Terra queimada', base: '#5e4838', fleck: '#2f241b', kind: 'specks', paper: true },
@@ -254,7 +254,7 @@
   var root, atlas, onChange, projectType;
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
-  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
+  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
   var draft = null; // { type: 'stroke'|'region'|'path', pts: [] , item }
   var drag = null, spaceDown = false, history = {}, textEdit = null;
@@ -767,7 +767,27 @@
   /** Terrenos de pergaminho que, na Carta, viram tingimento de aquarela sobre a terra. */
   function isTint(tid) { var t = TERRAIN_BY_ID[tid]; return !!(t && t.paper && tid !== 'land' && tid !== 'sea'); }
   function cutsLand(st) { return st.t === 'sea' || st.t === 'erase'; }
-
+  /** Apaga aquarelas sob um traço de Terra/Mar/borracha com borda macia: discos de borda gaussiana
+   *  ao longo do traço (destination-out), que somam sem degraus nem anéis. ctx em coordenadas do mundo. */
+  var ERASE_DAB = null;
+  function eraseTint(c, s, pts) {
+    if (!ERASE_DAB) {
+      var n = 128, ed = document.createElement('canvas'); ed.width = ed.height = n;
+      var ec = ed.getContext('2d'), g = ec.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      [[0, 1], [0.62, 1], [0.76, 0.7], [0.88, 0.3], [1, 0]].forEach(function (q) { g.addColorStop(q[0], 'rgba(0,0,0,' + q[1] + ')'); });
+      ec.fillStyle = g; ec.fillRect(0, 0, n, n); ERASE_DAB = ed;
+    }
+    var R = s * 0.74, sp = Math.max(R * 0.18, 0.5);
+    c.save(); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 0.6;
+    var dab = function (x, y) { c.drawImage(ERASE_DAB, x - R, y - R, R * 2, R * 2); };
+    dab(pts[0], pts[1]);
+    for (var i = 2; i < pts.length; i += 2) {
+      var x0 = pts[i - 2], y0 = pts[i - 1], dx = pts[i] - x0, dy = pts[i + 1] - y0, len = Math.hypot(dx, dy);
+      for (var t = sp; t <= len; t += sp) dab(x0 + dx * t / len, y0 + dy * t / len);
+      if (len > 0) dab(pts[i], pts[i + 1]);
+    }
+    c.restore();
+  }
   var NOISE = null, NN = 512;
   function coastNoise() {
     if (NOISE) return NOISE;
@@ -916,13 +936,25 @@
     }
   }
   /** Pinta terra (textura + sombra na beira) e tinta/linhas/mar fundo no retângulo. */
+  /** Ondas do mar aberto: tracinhos em "~" bem finos, claros e espaçados (grade com linhas alternadas
+   *  deslocadas, posição sorteada por célula e ~1/3 das células vazias). x/y em unidades × f; `half`
+   *  = meia espessura. Devolve o alfa da tinta. */
+  function waveAt(x, y, half) {
+    var row = Math.floor(y / 52), off = (row & 1) ? 48 : 0, col = Math.floor((x + off) / 96);
+    var h = Math.sin(col * 127.1 + row * 311.7) * 43758.5453; h -= Math.floor(h);
+    if (h < 0.25) return 0;
+    var h2 = h * 7.13; h2 -= Math.floor(h2);
+    var t = (x + off - col * 96 - (24 + h * 48)) / 32; if (t < -0.5 || t > 0.5) return 0;
+    var ad = Math.abs(y - row * 52 - (14 + h2 * 24) - 2.4 * Math.sin(t * 6.2832)); if (ad >= half) return 0;
+    return (1 - ad / half) * (1 - 4 * t * t) * 0.45;
+  }
   function coastShade(cs, x0, y0, x1, y1) {
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(cs.W, x1); y1 = Math.min(cs.H, y1);
     if (x1 <= x0 || y1 <= y0) return;
     var W = cs.W, f = cs.f, rpx = cs.rpx, DMAX = cs.DMAX, L = cs.limg.data, I = cs.iimg.data, T = cs.tex, D = cs.D;
     var LINES = [[9 * f, 0.7], [21 * f, 0.5], [36 * f, 0.33], [54 * f, 0.18]];
     var lineHalf = Math.max(1.5 * f, 0.9 * rpx), shoreW = 16 * f, landFar = shoreW + 3 * rpx, seaFar = DMAX - 0.01;
-    var r = 0, gg = 0, bb = 0, al = 0;
+    var r = 0, gg = 0, bb = 0, al = 0, waveHalf = Math.max(1, 0.9 * rpx / f), waveIn = 58 * f;
     function mix(col, aa) { if (aa <= 0) return; var na = al + aa * (1 - al); r = (r * al * (1 - aa) + col[0] * aa) / na; gg = (gg * al * (1 - aa) + col[1] * aa) / na; bb = (bb * al * (1 - aa) + col[2] * aa) / na; al = na; }
     for (var y = y0; y < y1; y++) {
       var wyM = (cs.oy + (y + 0.5) * rpx) / f;
@@ -930,7 +962,13 @@
         var i = y * W + x, o = i * 4, d = D[i];
         L[o] = T[o]; L[o + 1] = T[o + 1]; L[o + 2] = T[o + 2];
         if (d > landFar) { L[o + 3] = 255; I[o + 3] = 0; continue; }
-        if (d <= -seaFar) { L[o + 3] = 0; I[o] = COAST.deep[0]; I[o + 1] = COAST.deep[1]; I[o + 2] = COAST.deep[2]; I[o + 3] = 0.16 * 255; continue; }
+        if (d <= -seaFar) {
+          L[o + 3] = 0;
+          var wa0 = waveAt((cs.ox + (x + 0.5) * rpx) / f, wyM, waveHalf);
+          if (wa0 <= 0) { I[o] = COAST.deep[0]; I[o + 1] = COAST.deep[1]; I[o + 2] = COAST.deep[2]; I[o + 3] = 0.16 * 255; continue; }
+          r = 0; gg = 0; bb = 0; al = 0; mix(COAST.deep, 0.16); mix(COAST.line, wa0);
+          I[o] = r; I[o + 1] = gg; I[o + 2] = bb; I[o + 3] = al * 255; continue;
+        }
         var la = Math.max(0, Math.min(1, d / rpx + 0.5));
         if (la > 0 && d < shoreW) {
           var q2 = 1 - Math.max(0, d) / shoreW, sa = q2 * q2 * 0.5;
@@ -947,6 +985,7 @@
             var broken = noiseAt(wxM * 2 + 77, wyM * 2 + 13);
             mix(COAST.line, (1 - e / lineHalf) * LINES[li][1] * Math.min(1, Math.max(0, broken * 3 + 1.1)));
           }
+          if (-d > waveIn) { var wa = waveAt(wxM, wyM, waveHalf); if (wa > 0) mix(COAST.line, wa * Math.min(1, (-d - waveIn) / (6 * f))); }
         }
         var ed = Math.abs(d), wob = ed < 2.2 * f + rpx ? Math.max((1.25 + noiseAt(wxM + 900, wyM + 120) * 0.75) * f, 1.1 * rpx) : 0;
         if (ed < wob) mix(COAST.ink, Math.min(1, (wob - ed) / rpx));
@@ -1014,11 +1053,13 @@
     var job = midJob, tc = job.cm.tint.getContext('2d'), oc = job.cm.other.getContext('2d'), z = job.z, t0 = performance.now();
     while (job.i < map.strokes.length) {
       var st = map.strokes[job.i++];
-      if (st.t === 'land') continue;
+      // Terra apaga as aquarelas de baixo: textura pintada no mar não reaparece quando a terra chega, e
+      // passar Terra por cima de um bioma volta ao chão padrão
+      if (st.t === 'land') { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); continue; }
       if (isTint(st.t)) renderTintStroke(tc, st);
       else {
         // Mar/borracha apagam também as aquarelas de baixo: terra repintada depois volta limpa
-        if (cutsLand(st)) paintAny(tc, Object.assign({}, st, { t: 'erase' }), z);
+        if (cutsLand(st)) { if (!st.fill) eraseTint(tc, st.s, st.p); else paintAny(tc, Object.assign({}, st, { t: 'erase' }), z); }
         oc.save(); clipPaper(oc, map); paintAny(oc, st.t === 'sea' ? Object.assign({}, st, { t: 'erase' }) : st, z); oc.restore();
       }
       if (budget && performance.now() - t0 > budget) return false;
@@ -1077,7 +1118,7 @@
   // Desempenho: ao vivo só o retângulo em volta do trecho novo é moldado e recomposto (1×/quadro); a
   // máscara pronta de cada traço fica num cache LRU (independe de zoom e posição: arrastar, dar zoom,
   // desfazer e trocar de material reaproveitam) com teto de memória.
-  var WC_TEX = ['sand', 'rock', 'scorched', 'grass', 'mutant', 'acid', 'ruins', 'metal', 'void'];
+  var WC_TEX = ['meadow', 'sand', 'rock', 'scorched', 'grass', 'mutant', 'acid', 'ruins', 'metal', 'void'];
   var wcImgs = {}, wcThumbT = 0;
   function wcImage(tid) {
     if (WC_TEX.indexOf(tid) === -1) return null;
@@ -2124,9 +2165,8 @@
       buildChartMid(map, view, W, H, terrainCache.width, terrainCache.height);
       var z2 = view.z * k, setT = function (cc) { cc.setTransform(z2, 0, 0, z2, -view.x * z2, -view.y * z2); };
       if (st.t === 'land' || cutsLand(st)) {
-        if (cutsLand(st)) {
-          [chartMid.other, chartMid.tint].forEach(function (cv) { var oc2 = cv.getContext('2d'); setT(oc2); paintRaw(oc2, { t: 'erase', s: st.s, p: seg2.p }, z2); oc2.setTransform(1, 0, 0, 1, 0, 0); });
-        }
+        var tl2 = chartMid.tint.getContext('2d'); setT(tl2); eraseTint(tl2, st.s, seg2.p); tl2.setTransform(1, 0, 0, 1, 0, 0);
+        if (cutsLand(st)) { var oc2 = chartMid.other.getContext('2d'); setT(oc2); paintRaw(oc2, { t: 'erase', s: st.s, p: seg2.p }, z2); oc2.setTransform(1, 0, 0, 1, 0, 0); }
         chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
         coastAddSegment(map, seg2);
         return;
@@ -2517,6 +2557,12 @@
     var range = function (attr, min, max, step, val, label, fmt) {
       return '<label class="at-opt">' + label + '<input type="range" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" data-at-opt="' + attr + '" /><span data-at-optval="' + attr + '">' + (fmt ? fmt(val) : val) + '</span></label>';
     };
+    // Controles extras (opacidade, força, textura, giro...) atrás de um ">" — a barra cabia mal em telas
+    // menores e ganhava rolagem; o estado aberto/fechado é lembrado neste navegador.
+    var moreOpen = function () {
+      return '<button type="button" class="at-more-btn" data-at="toggle-more" aria-expanded="' + !!ui.moreOpts + '" title="' + (ui.moreOpts ? 'Ocultar controles adicionais' : 'Mostrar controles adicionais') + '">' +
+        GDC.icon(ui.moreOpts ? 'chevron-left' : 'chevron-right', { size: 14 }) + '</button><span class="at-more"' + (ui.moreOpts ? '' : ' hidden') + '>';
+    };
     var om = activeMap();
     if (om && om.kind === 'hex' && (t === 'tile' || t === 'fill' || t === 'eraser')) {
       if (t !== 'eraser') {
@@ -2535,13 +2581,15 @@
         html += '<div class="at-terrains">' + texIds.map(function (id) {
           return '<button type="button" class="at-terrain' + (ui.terrain === id ? ' at-terrain-on' : '') + '" data-at-terrain="' + id + '" title="' + escapeHtml(terrainInfo(id).label) + '" style="background-image:url(' + terrainThumb(id) + ')"></button>';
         }).join('') +
-          (PACK.textures.length ? '<button type="button" class="btn-ghost py-1 text-xs at-lib-btn" data-at="pick-tex" title="Todas as texturas do pacote">' + GDC.icon('layout-grid', { size: 12 }) + 'Texturas (' + PACK.textures.length + ')</button>' : '') +
-          '<span class="at-opt-label">' + escapeHtml(terrainInfo(ui.terrain).label) + '</span></div>';
+          (PACK.textures.length ? '<button type="button" class="btn-ghost py-1 text-xs at-lib-btn" data-at="pick-tex" title="Todas as texturas do pacote (' + PACK.textures.length + ')">' + GDC.icon('layout-grid', { size: 12 }) + 'Texturas</button>' : '') +
+          '</div>';
       }
       if (t !== 'fill') html += range('brush', 10, 800, 5, ui.brush, 'Tamanho');
+      html += moreOpen();
       html += range('opacity', 0.05, 1, 0.05, ui.opacity, 'Opacidade', pct);
       if (t === 'brush' && isTint(ui.terrain)) html += range('flow', 0.05, 1, 0.05, ui.flow, '<span title="Quanto cada passada cobre: baixa = véu suave que encorpa com mais passadas; alta = cor cheia de primeira">Força</span>', pct);
       if (t !== 'eraser' && WC_TEX.indexOf(ui.terrain) !== -1) html += range('texScale', 0.1, 1.5, 0.05, ui.texScale, '<span title="Tamanho dos detalhes da textura do material (pedras, tufos, rachaduras)">Textura</span>', function (v) { return Number(v).toFixed(2) + '×'; });
+      html += '</span>';
       if (t === 'fill') html += '<span class="text-xs text-muted">Preenche até a borda de outro terreno ou do mapa</span>';
     } else if (t === 'decal') {
       var decIds = ui.recentDecal.filter(function (id) { return PACK_BR[id]; });
@@ -2553,7 +2601,7 @@
         '<button type="button" class="btn-ghost py-1 text-xs at-lib-btn" data-at="pick-decal" title="Todos os pincéis">' + GDC.icon('layout-grid', { size: 12 }) + 'Pincéis (' + PACK.brushes.length + ')</button>' +
         '<span class="at-opt-label">' + escapeHtml((PACK_BR[ui.decal] || { name: '' }).name) + '</span></div>';
       html += range('brush', 10, 800, 5, ui.brush, 'Tamanho');
-      html += range('opacity', 0.05, 1, 0.05, ui.opacity, 'Opacidade', pct);
+      html += moreOpen() + range('opacity', 0.05, 1, 0.05, ui.opacity, 'Opacidade', pct) + '</span>';
     } else if (t === 'stamp') {
       html += '<div class="at-stamps">' + STAMP_ORDER.map(function (k) {
         if (!stampIconCache[k]) stampIconCache[k] = stampIcon(k);
@@ -2563,10 +2611,11 @@
         (PACK_BR[ui.stamp] ? '<button type="button" class="at-stamp at-stamp-on" data-at="pick-stamp" title="' + escapeHtml(PACK_BR[ui.stamp].name) + '"><img src="' + PACK_BR[ui.stamp].src + '" alt="" /></button>' : '') +
         (PACK.brushes.length ? '<button type="button" class="btn-ghost py-1 text-xs at-lib-btn" data-at="pick-stamp" title="Biblioteca de carimbos: objetos (sci-fi e ruínas), árvores, rochas, cristais...">' + GDC.icon('layout-grid', { size: 12 }) + 'Pacote</button>' : '') + '</div>';
       html += range('stampScale', 0.3, 12, 0.1, ui.stampScale, 'Escala', function (v) { return Number(v).toFixed(1) + '×'; });
+      html += moreOpen();
       html += range('stampRot', -180, 180, 15, ui.stampRot, 'Giro', function (v) { return v + '°'; });
       html += '<label class="at-opt" title="Cada carimbo sai com um giro sorteado — bom pra árvores e pedras"><input type="checkbox" data-at-opt="stampRandRot"' + (ui.stampRandRot ? ' checked' : '') + ' /> Giro aleatório</label>';
       html += range('stampOpacity', 0.05, 1, 0.05, ui.stampOpacity, 'Opacidade', pct);
-      html += '<label class="at-opt"><input type="checkbox" data-at-opt="scatter"' + (ui.scatter ? ' checked' : '') + ' /> Espalhar (arrastar)</label>';
+      html += '<label class="at-opt"><input type="checkbox" data-at-opt="scatter"' + (ui.scatter ? ' checked' : '') + ' /> Espalhar (arrastar)</label></span>';
     } else if (t === 'text') {
       html += '<label class="at-opt">Estilo <select class="input-field py-1 text-xs" data-at-opt="labelStyle">' + Object.keys(LABEL_STYLES).map(function (k) { return '<option value="' + k + '"' + (k === ui.labelStyle ? ' selected' : '') + '>' + LABEL_STYLES[k].label + '</option>'; }).join('') + '</select></label>';
     } else if (t === 'region') {
@@ -3020,6 +3069,7 @@
       if (a === 'fullscreen') { GDC.fullscreen.toggle(stageEl); return; }
       if (a === 'panel') { ui.panelOpen = !ui.panelOpen; refreshPanel(); setTimeout(resizeCanvas, 0); return; }
       if (a === 'finish') { finishDraft(); renderOptbar(); return; }
+      if (a === 'toggle-more') { ui.moreOpts = !ui.moreOpts; try { localStorage.setItem('gdc:atlasMoreOpts', ui.moreOpts ? '1' : '0'); } catch (err) { /* ignore */ } renderOptbar(); return; }
       if (!map) return;
       if (a === 'delete-sel') { deleteSelected(); return; }
       if (a === 'dup-sel' && selected && selected.type === 'stamp') {
