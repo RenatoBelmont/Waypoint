@@ -24,7 +24,7 @@
   var TERRAINS = [
     { id: 'land', label: 'Terra', base: '#efcf96', paper: true },
     { id: 'sea', label: 'Mar', base: '#c9dde0', paper: true },
-    { id: 'meadow', label: 'Campo', base: '#bfd08c', paper: true, soft: true },
+    { id: 'meadow', label: 'Campo', base: '#b2b35e', paper: true, soft: true },
     { id: 'sand', label: 'Areia', base: '#d8bf8a', fleck: '#b89a62', kind: 'dots', paper: true },
     { id: 'rock', label: 'Rocha', base: '#8c8479', fleck: '#5f574d', kind: 'cracks', paper: true },
     { id: 'scorched', label: 'Terra queimada', base: '#5e4838', fleck: '#2f241b', kind: 'specks', paper: true },
