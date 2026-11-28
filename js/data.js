@@ -10,12 +10,12 @@
   // cópia antiga do app, ao abrir um projeto salvo por uma mais nova, normaliza e DESCARTA esses
   // campos em silêncio. Por isso: SUBA ESTE NÚMERO sempre que entrar um campo novo no documento.
   // Cópias com revisão menor que a do arquivo/projeto se recusam a importar e abrem só pra leitura.
-  var DATA_REVISION = 5; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno; 3: pressão da Pencil nos traços do Mural; 4: estilo "Carta" e terrenos Terra/Mar/Campo no Atlas; 5: força (fluxo) dos tingimentos do Atlas
+  var DATA_REVISION = 6; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno; 3: pressão da Pencil nos traços do Mural; 4: estilo "Carta" e terrenos Terra/Mar/Campo no Atlas; 5: força (fluxo) dos tingimentos do Atlas; 6: tamanho da textura dos pincéis de aquarela do Atlas
 
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.7.0';
+  var APP_VERSION = '3.8.0';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
@@ -1063,6 +1063,8 @@
       if (pts.length < 2) return null;
       var out = { id: aId(st.id, 'st'), t: aStr(st.t, 30) || 'sand', s: aNum(st.s, 1, 2000, 60), p: pts };
       if (Number(st.o) > 0 && Number(st.o) < 1) out.o = aNum(st.o, 0.05, 1, 1); // opacidade (rev. 2)
+      if (Number(st.f) > 0 && Number(st.f) <= 1) out.f = aNum(st.f, 0.05, 1, 0.5); // força da aquarela (rev. 5)
+      if (Number(st.ts) > 0) out.ts = aNum(st.ts, 0.05, 3, 0.4); // tamanho da textura (rev. 6)
       // balde: máscara RLE (ver atlas.js computeFill)
       var f = st.fill;
       if (f && typeof f === 'object') {

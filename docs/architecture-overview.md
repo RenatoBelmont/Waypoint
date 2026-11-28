@@ -269,7 +269,7 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   fragmentos na faixa de transição, mancha leve no miolo (o material de baixo aparece um pouco). Textura
   do material: `assets/aquarela/*.webp` (ladrilhos contínuos feitos das manchas PNG do Renato, Moisan
   periódico+suave; Campo e terrenos sem textura usam o pergaminho tingido), com escala/giro/posição/
-  opacidade sorteados por traço (`wcVar`, semente = id). Máscaras prontas num cache LRU (`wcCache`,
+  opacidade sorteados por traço (`wcVar`, semente = id). Tamanho da textura por traço (`st.ts`, controle "Textura", padrão 0,4 = detalhes no tamanho de um mapa). Máscaras prontas num cache LRU (`wcCache`,
   teto 96 MB, independente de zoom/posição). Ao vivo (`startLiveTint`/`liveTintSeg`): o mapa é separado
   em embaixo/em cima/máscara da terra e cada quadro molda e recompõe só retângulos de até ~4 raios em
   volta do trecho novo (~1–3 ms); ao soltar a máscara vai pro cache e, na Carta, direto pra
@@ -277,7 +277,7 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   (`flushStrokePaint`). Reconstrução das camadas (zoom, desfazer) em etapas de ≤6 ms por quadro
   (`midJobStep`, canvases reserva trocados no fim) mostrando a imagem anterior; soltar Terra/Mar/
   borracha não refaz as camadas. Mar/borracha também apagam as aquarelas de baixo. Medições pros
-  testes em `GDC.ui.atlas`: `paintMs`, `lastTerrainMs`, `lastCoastBuildMs`, `coastSegMs`. Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 5. Export PNG: a imagem da
+  testes em `GDC.ui.atlas`: `paintMs`, `lastTerrainMs`, `lastCoastBuildMs`, `coastSegMs`. Distâncias em unidades do mundo × f (lado maior / 1600). `DATA_REVISION` 6 (rev. 5 `st.f`, rev. 6 `st.ts`; `normalizeAtlasMap` guarda os dois). Exemplo "Mapa de mundo" (`buildWorldExample`) no estilo Carta: continente por anéis de Terra num contorno irregular, lago/baía/enseada de Mar, biomas em aquarela, os 4 tipos de caminho. Export PNG: a imagem da
   costa é ampliada (fica um pouco macia em 8K).
 - Caminhos do Atlas no estilo do Map Scribe (`strokePathKind`): Rio (azul com contorno escuro), Estrada
   (tracejado marrom), Rota (tracinhos vermelhos; id antigo `trail`) e Fronteira (traço-ponto). Tipos em

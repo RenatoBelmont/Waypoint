@@ -254,7 +254,7 @@
   var root, atlas, onChange, projectType;
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
-  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
+  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
   var draft = null; // { type: 'stroke'|'region'|'path', pts: [] , item }
   var drag = null, spaceDown = false, history = {}, textEdit = null;
@@ -580,7 +580,8 @@
     tc.setTransform(m);
     var bw = f.w * f.r, bh = f.h * f.r;
     var pat = patternFor(tc, t.id);
-    if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([320 / 256, 0, 0, 320 / 256, 0, 0]));
+    var fps = wcImage(t.id) ? tintTexScale(st) : 320 / 256;
+    if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix([fps, 0, 0, fps, 0, 0]));
     tc.fillStyle = pat || t.base; tc.fillRect(f.x - f.r, f.y - f.r, bw + f.r * 2, bh + f.r * 2);
     var patB = patternFor(tc, st.t, 'b');
     if (patB && patB.setTransform && typeof DOMMatrix !== 'undefined') {
@@ -1128,6 +1129,10 @@
   function tintFlow(st) { return st.f > 0 && st.f <= 1 ? st.f : 0.5; }
   function tintRadius(st) { return st.s * 0.72; }
   function tintOpacity(st) { return st.o > 0 && st.o < 1 ? st.o : 1; }
+  /** Escala da textura do material (`st.ts`, controle "Textura"): 1 = 1 px da imagem por unidade do
+   *  mundo. O padrão 0,4 deixa os detalhes (pedras, tufos, rachaduras) no tamanho de um mapa. */
+  var WC_TS = 0.4;
+  function tintTexScale(st) { return st.ts > 0 ? st.ts : WC_TS; }
   /** Variação sorteada por traço (semente = id): ruído, giro/escala/posição da textura, opacidade. */
   function wcVar(st) {
     var r = rng(hashStr(String(st.id || 'st')));
@@ -1262,7 +1267,7 @@
     sc.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
     var t = terrainInfo(st.t), pat = patternFor(sc, t.id);
     if (pat && pat.setTransform && typeof DOMMatrix !== 'undefined') {
-      var ca = Math.cos(v.rot) * v.sc, sa = Math.sin(v.rot) * v.sc;
+      var ts = WC_TEX.indexOf(t.id) !== -1 ? tintTexScale(st) : 1, ca = Math.cos(v.rot) * v.sc * ts, sa = Math.sin(v.rot) * v.sc * ts;
       pat.setTransform(new DOMMatrix([ca, sa, -sa, ca, v.ox, v.oy]));
     }
     sc.globalCompositeOperation = 'source-in'; sc.fillStyle = pat || t.base;
@@ -2014,6 +2019,7 @@
       if (res.error) { flash(res.error); return; }
       var fst = { id: mid('st'), t: ui.terrain, s: res.fill.r, p: [Math.round(p.x), Math.round(p.y), Math.round(p.x), Math.round(p.y)], fill: res.fill };
       if (ui.opacity < 1) fst.o = ui.opacity;
+      if (WC_TEX.indexOf(fst.t) !== -1) fst.ts = ui.texScale;
       mutate(function (m) { m.strokes.push(fst); }, { noPanel: true });
       terrainKey = ''; return;
     }
@@ -2024,7 +2030,7 @@
       var st = { id: mid('st'), t: tool === 'eraser' ? 'erase' : (tool === 'decal' ? ui.decal : ui.terrain), s: ui.brush, p: [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10] };
       if (ui.opacity < 1) st.o = ui.opacity;
       var tintLive = tool === 'brush' && isTint(st.t);
-      if (tintLive) st.f = ui.flow;
+      if (tintLive) { st.f = ui.flow; if (WC_TEX.indexOf(st.t) !== -1) st.ts = ui.texScale; }
       var lt = tintLive ? startLiveTint(map, st) : null; // antes de entrar na lista: as camadas são do mapa sem ele
       map.strokes.push(st);
       draft = { type: 'stroke', st: st, before: before, decalDrawn: 0, lt: lt, live: !tintLive && st.o < 1 && !chartMode(map) };
@@ -2535,6 +2541,7 @@
       if (t !== 'fill') html += range('brush', 10, 800, 5, ui.brush, 'Tamanho');
       html += range('opacity', 0.05, 1, 0.05, ui.opacity, 'Opacidade', pct);
       if (t === 'brush' && isTint(ui.terrain)) html += range('flow', 0.05, 1, 0.05, ui.flow, '<span title="Quanto cada passada cobre: baixa = véu suave que encorpa com mais passadas; alta = cor cheia de primeira">Força</span>', pct);
+      if (t !== 'eraser' && WC_TEX.indexOf(ui.terrain) !== -1) html += range('texScale', 0.1, 1.5, 0.05, ui.texScale, '<span title="Tamanho dos detalhes da textura do material (pedras, tufos, rachaduras)">Textura</span>', function (v) { return Number(v).toFixed(2) + '×'; });
       if (t === 'fill') html += '<span class="text-xs text-muted">Preenche até a borda de outro terreno ou do mapa</span>';
     } else if (t === 'decal') {
       var decIds = ui.recentDecal.filter(function (id) { return PACK_BR[id]; });
@@ -2825,32 +2832,81 @@
       labels: [{ text: 'Portão Sul', x: 0, y: 1080, style: 'small', size: 1.4 }, { text: 'Cidadela', x: 0, y: -1180, style: 'region', size: 1.1, curve: 0.25 }],
     });
   }
+  /** Exemplo de mapa de mundo no estilo Carta: continente (Terra) com costa, lago, baía e ilhas (Mar),
+   *  biomas em aquarela, rio/estrada/rota/fronteira, carimbos e rótulos. Nada específico de projeto. */
   function buildWorldExample() {
-    var W = 3000, H = 2000, strokes = [], r = rng(42);
-    var blob = function (t, cx, cy, rad, size, n) {
+    var strokes = [];
+    var st = function (t, s, pts, extra) { var o = { id: mid('st'), t: t, s: s, p: pts }; if (isTint(t)) o.f = 0.55; Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; }); strokes.push(o); };
+    // continente: contorno irregular (soma de ondulações) preenchido por anéis de Terra; cabos e ilhas
+    var shore = function (k, n) {
       var pts = [];
-      for (var k = 0; k <= n; k++) { var a = k / n * Math.PI * 2 * 1.5; var rr = rad * (0.4 + r() * 0.6); pts.push(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr * 0.7)); }
-      strokes.push({ id: mid('st'), t: t, s: size, p: pts });
+      for (var i = 0; i <= n; i++) {
+        var a = i / n * Math.PI * 2, f = 1 + 0.13 * Math.sin(3 * a + 1) + 0.09 * Math.sin(5 * a + 2.2) + 0.06 * Math.sin(8 * a + 0.4) + 0.035 * Math.sin(13 * a + 1.7) + 0.03 * Math.sin(21 * a + 0.9) + 0.02 * Math.sin(34 * a + 2.3);
+        pts.push(Math.round(1480 + Math.cos(a) * 1080 * f * k), Math.round(1040 + Math.sin(a) * 520 * f * k));
+      }
+      return pts;
     };
-    blob('sand', 900, 700, 700, 520, 16); blob('sand', 2100, 1300, 750, 520, 16); blob('rock', 2300, 500, 420, 300, 12);
-    blob('scorched', 1500, 1000, 300, 260, 10); blob('acid', 1500, 1000, 120, 160, 8); blob('ruins', 700, 1400, 260, 220, 10); blob('mutant', 2550, 1600, 220, 200, 10);
+    st('land', 230, shore(0.95, 90)); st('land', 330, shore(0.76, 72)); st('land', 380, shore(0.54, 56)); st('land', 380, shore(0.3, 40));
+    st('land', 420, [900, 1040, 1500, 1040, 2100, 1040]);
+    st('land', 230, [760, 1350, 640, 1560, 520, 1690]);
+    st('land', 200, [2350, 640, 2520, 520, 2640, 440]);
+    st('land', 200, [2690, 1500, 2770, 1580]);
+    st('land', 150, [300, 520, 350, 560]);
+    st('land', 110, [2860, 1760, 2870, 1770]);
+    st('land', 90, [2470, 1700, 2475, 1705]);
+    // lago, baía e enseada
+    st('sea', 170, [1440, 1000, 1540, 1030]);
+    st('sea', 230, [1260, 1680, 1290, 1470]);
+    st('sea', 150, [1000, 430, 1020, 580]);
+    // biomas (aquarela)
+    st('meadow', 260, [1900, 900, 2150, 860, 2450, 950]);
+    st('meadow', 240, [620, 1260, 900, 1450, 1100, 1500]);
+    st('grass', 280, [650, 900, 900, 1050, 1150, 950, 1000, 1200, 750, 1150, 650, 1000]);
+    st('meadow', 220, [780, 760, 1100, 720, 1300, 800]);
+    st('sand', 250, [1700, 1250, 2000, 1300, 2220, 1200]);
+    st('sand', 190, [1500, 1300, 1650, 1430]);
+    st('grass', 220, [2460, 1000, 2620, 1150, 2520, 1300]);
+    st('rock', 150, [2380, 610, 2560, 500]);
+    st('rock', 210, [1440, 720, 1750, 680, 2050, 650, 2260, 730]);
+    st('scorched', 180, [2290, 860, 2390, 800]);
+    st('mutant', 210, [2230, 1040, 2400, 1110, 2300, 1210]);
+    st('acid', 160, [880, 1340, 1060, 1400]);
+    st('ruins', 140, [1640, 1050, 1740, 1110]);
+    var sp = function (k, x, y, s2, r) { return { id: mid('sp'), k: k, x: x, y: y, s: s2, r: r || 0 }; };
     var stamps = [
-      { k: 'dome', x: 600, y: 600, s: 3.2 }, { k: 'crater', x: 1500, y: 1000, s: 5 }, { k: 'danger', x: 1500, y: 1000, s: 1.4 },
-      { k: 'mountain', x: 2250, y: 420, s: 3 }, { k: 'mountain', x: 2400, y: 520, s: 2.4 }, { k: 'mountain', x: 2120, y: 560, s: 2 },
-      { k: 'ruin', x: 650, y: 1380, s: 2 }, { k: 'building', x: 780, y: 1450, s: 1.6 }, { k: 'ruin', x: 820, y: 1330, s: 1.4 },
-      { k: 'fungus', x: 2550, y: 1580, s: 1.8 }, { k: 'deadtree', x: 2480, y: 1660, s: 1.6 }, { k: 'deadtree', x: 2640, y: 1650, s: 1.4 },
-      { k: 'antenna', x: 1150, y: 450, s: 1.8 }, { k: 'bunker', x: 1900, y: 1550, s: 2 },
-    ].map(function (s) { s.id = mid('sp'); return s; });
+      sp('mountain', 1500, 700, 2.2), sp('mountain', 1640, 650, 2.6), sp('mountain', 1790, 700, 2.2), sp('mountain', 1930, 640, 2.8),
+      sp('mountain', 2080, 690, 2.2), sp('mountain', 2200, 650, 2), sp('cave', 1860, 770, 1),
+      sp('crater', 2340, 830, 3), sp('danger', 2340, 830, 0.9),
+      sp('pine', 720, 980, 1.1), sp('pine', 810, 1040, 1.2), sp('pine', 890, 960, 1), sp('tree', 1090, 1010, 1.1),
+      sp('pine', 980, 1110, 1.1), sp('tree', 760, 1120, 1), sp('tree', 1170, 900, 1),
+      sp('pine', 2480, 1040, 1), sp('pine', 2570, 1120, 1.1), sp('pine', 2520, 1230, 1), sp('mountain', 2470, 560, 1.6),
+      sp('fungus', 2300, 1100, 1.4), sp('deadtree', 2390, 1150, 1.2), sp('deadtree', 2240, 1180, 1),
+      sp('city', 1180, 1330, 1.8), sp('city', 2050, 1000, 2), sp('camp', 1960, 1290, 1.2),
+      sp('ruin', 1680, 1070, 1.4), sp('ruin', 1740, 1110, 1), sp('tower', 640, 1510, 1.3), sp('poi', 2730, 1530, 1),
+    ];
     return GDC.normalizeAtlasMap({
-      id: mid('atlas'), kind: 'world', name: 'Mapa de mundo (exemplo)', width: W, height: H, style: 'wasteland',
-      grid: { on: true, cell: 250, labels: true }, compass: { on: true, x: 2800, y: 200, size: 150 },
+      id: mid('atlas'), kind: 'world', name: 'Mapa de mundo (exemplo)', width: 3000, height: 2000, style: 'chart',
+      grid: { on: true, cell: 200, labels: true }, compass: { on: true, x: 2760, y: 260, size: 140 },
       strokes: strokes, stamps: stamps,
-      regions: [{ id: mid('rg'), name: 'Zona Proibida', pts: [1250, 820, 1760, 790, 1830, 1180, 1500, 1290, 1190, 1150], c: '#dc2626', dash: true }],
-      paths: [{ id: mid('pa'), name: 'Trilha antiga', kind: 'trail', pts: [600, 700, 700, 900, 650, 1150, 700, 1350] },
-        { id: mid('pa'), name: 'Rio', kind: 'river', pts: [1500, 1100, 1650, 1300, 1600, 1550, 1750, 1900] }],
-      labels: [{ text: 'Cidadela', x: 600, y: 820, style: 'place', size: 1.2 }, { text: 'Terras Áridas', x: 1500, y: 300, style: 'region', size: 1.2, curve: 0.18 },
-        { text: 'Ruínas Antigas', x: 720, y: 1560, style: 'place', size: 0.9 }, { text: 'Cratera', x: 1500, y: 1230, style: 'small', size: 1.3 },
-        { text: 'Bosque Retorcido', x: 2560, y: 1760, style: 'place', size: 0.9 }, { text: 'Desfiladeiro', x: 2260, y: 760, style: 'place', size: 0.9 }],
+      regions: [{ id: mid('rg'), name: 'Zona proibida', pts: [2220, 740, 2470, 720, 2500, 930, 2260, 960], c: '#b91c1c', dash: true }],
+      paths: [
+        { id: mid('pa'), name: 'Rio Claro', kind: 'river', pts: [1900, 730, 1780, 840, 1620, 950, 1500, 1010, 1400, 1120, 1330, 1250, 1280, 1420] },
+        { id: mid('pa'), name: 'Estrada do Rei', kind: 'road', pts: [1180, 1330, 1450, 1180, 1750, 1170, 2050, 1000] },
+        { id: mid('pa'), name: 'Rota do Farol', kind: 'trail', pts: [1270, 1600, 1700, 1780, 2300, 1720, 2680, 1550] },
+        { id: mid('pa'), name: 'Fronteira', kind: 'border', pts: [1680, 520, 1640, 780, 1700, 990, 1620, 1200, 1680, 1480] },
+      ],
+      labels: [
+        { text: 'Reino de Valdor', x: 950, y: 830, style: 'region', size: 0.75, curve: 0.12 },
+        { text: 'Ermos de Kar', x: 2060, y: 1430, style: 'region', size: 0.65, curve: -0.1 },
+        { text: 'Mar das Brumas', x: 1700, y: 1880, style: 'region', size: 0.9, curve: 0.08 },
+        { text: 'Montes Cinzentos', x: 1840, y: 560, style: 'place', size: 0.9 },
+        { text: 'Porto Alto', x: 1100, y: 1420, style: 'place', size: 0.9 },
+        { text: 'Cidadela', x: 2050, y: 1090, style: 'place', size: 0.9 },
+        { text: 'Lago Espelho', x: 1490, y: 1090, style: 'small', size: 1 },
+        { text: 'Pântano Verde', x: 970, y: 1470, style: 'small', size: 1.1 },
+        { text: 'Ruínas de Odar', x: 1700, y: 1190, style: 'small', size: 1 },
+        { text: 'Ilha do Farol', x: 2730, y: 1640, style: 'small', size: 1 },
+      ].map(function (l) { l.id = mid('lb'); return l; }),
     });
   }
   function addMap(m) { atlas.maps.push(m); atlas.activeId = m.id; selected = null; draft = null; terrainKey = ''; if (onChange) onChange(); renderRail(); refreshPanel(); renderOptbar(); fitView(); }
@@ -2995,11 +3051,12 @@
         else if (o === 'tileRadius') ui.tileRadius = Number(t.value);
         else if (o === 'opacity') ui.opacity = Number(t.value);
         else if (o === 'flow') ui.flow = Number(t.value);
+        else if (o === 'texScale') ui.texScale = Number(t.value);
         else if (o === 'stampOpacity') ui.stampOpacity = Number(t.value);
         else if (o === 'stampRot') ui.stampRot = Number(t.value);
         else if (o === 'stampScale') ui.stampScale = Number(t.value);
         else if (o === 'regionColor') ui.regionColor = t.value;
-        var lab = root.querySelector('[data-at-optval="' + o + '"]'); if (lab) lab.textContent = o === 'stampScale' ? Number(t.value).toFixed(1) + '×' : (o === 'opacity' || o === 'stampOpacity' || o === 'flow') ? Math.round(Number(t.value) * 100) + '%' : o === 'stampRot' ? t.value + '°' : t.value;
+        var lab = root.querySelector('[data-at-optval="' + o + '"]'); if (lab) lab.textContent = o === 'stampScale' ? Number(t.value).toFixed(1) + '×' : o === 'texScale' ? Number(t.value).toFixed(2) + '×' : (o === 'opacity' || o === 'stampOpacity' || o === 'flow') ? Math.round(Number(t.value) * 100) + '%' : o === 'stampRot' ? t.value + '°' : t.value;
         return;
       }
       if (!map) return;
