@@ -1345,6 +1345,60 @@
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, w, h);
     return c;
   }
+  // Anti-repetição das texturas de aquarela: em escala pequena o ladrilho (≈700×500 px) se repetia em
+  // grade. Por cima da textura entra uma 2ª cópia girada (~126°) e em outra escala, só onde uma máscara
+  // de ruído suave (ladrilho de 256 px, ~2,6 ladrilhos da textura) deixa — as duas cópias se alternam em
+  // manchas grandes e a grade some. Um canvas próprio (sem reaproveitar o rascunho com putImageData).
+  var tintScrB = null, wcNoiseCv = null;
+  function scratchB(w, h) {
+    if (!tintScrB) tintScrB = document.createElement('canvas');
+    if (tintScrB.width < w || tintScrB.height < h) { tintScrB.width = Math.max(tintScrB.width, w); tintScrB.height = Math.max(tintScrB.height, h); }
+    var c = tintScrB.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, w, h);
+    return c;
+  }
+  function wcNoiseTile() {
+    if (wcNoiseCv) return wcNoiseCv;
+    var N = 256, R = rng(9173), cv = document.createElement('canvas'); cv.width = cv.height = N;
+    var x = cv.getContext('2d'), img = x.createImageData(N, N), d = img.data;
+    function lattice(g) { var a = []; for (var i = 0; i < g * g; i++) a.push(R()); return function (u, v) {
+      var X = u * g, Y = v * g, i0 = Math.floor(X), j0 = Math.floor(Y), fx = X - i0, fy = Y - j0;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      var q = function (i, j) { return a[((j % g + g) % g) * g + ((i % g + g) % g)]; };
+      var t0 = q(i0, j0) + (q(i0 + 1, j0) - q(i0, j0)) * fx, t1 = q(i0, j0 + 1) + (q(i0 + 1, j0 + 1) - q(i0, j0 + 1)) * fx;
+      return t0 + (t1 - t0) * fy; }; }
+    var o1 = lattice(4), o2 = lattice(8), o3 = lattice(16);
+    for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) {
+      var u = i / N, v = j / N, n = o1(u, v) * .55 + o2(u, v) * .3 + o3(u, v) * .15;
+      var t = Math.max(0, Math.min(1, (n - .38) / .24)); t = t * t * (3 - 2 * t);
+      var k = (j * N + i) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = Math.round(t * 255);
+    }
+    x.putImageData(img, 0, 0); wcNoiseCv = cv; return cv;
+  }
+  function wcDetile(sc, m, r, tid, img, ts, v) {
+    var b = scratchB(r.w, r.h);
+    b.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
+    var pb = patternFor(b, tid, 'B'); if (!pb || !pb.setTransform) return;
+    var rb = v.rot + 2.2, sb = v.sc * ts * 1.23, ca = Math.cos(rb) * sb, sa = Math.sin(rb) * sb;
+    pb.setTransform(new DOMMatrix([ca, sa, -sa, ca, v.ox + 417, v.oy + 229]));
+    var X = -(m.e - r.x) / m.a, Y = -(m.f - r.y) / m.d, W = r.w / m.a, H = r.h / m.d;
+    b.fillStyle = pb; b.fillRect(X, Y, W, H);
+    var np = b.createPattern(wcNoiseTile(), 'repeat'), ns = img.width * ts * v.sc * 2.6 / 256;
+    np.setTransform(new DOMMatrix([ns, 0, 0, ns, v.ox * .37, v.oy * .37]));
+    b.globalCompositeOperation = 'destination-in'; b.fillStyle = np; b.fillRect(X, Y, W, H);
+    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over';
+    sc.save(); sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalCompositeOperation = 'source-atop';
+    sc.drawImage(tintScrB, 0, 0, r.w, r.h, 0, 0, r.w, r.h); sc.restore();
+    // variação de tom em manchas bem maiores (~6 ladrilhos): áreas um pouco mais escuras (marrom neutro, serve a qualquer material), como na aquarela
+    b = scratchB(r.w, r.h); b.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
+    b.fillStyle = 'rgba(48,32,8,.15)'; b.fillRect(X, Y, W, H);
+    var np2 = b.createPattern(wcNoiseTile(), 'repeat'), ns2 = ns * 2.4;
+    np2.setTransform(new DOMMatrix([0, ns2, -ns2, 0, v.oy * .53 + 97, v.ox * .21]));
+    b.globalCompositeOperation = 'destination-in'; b.fillStyle = np2; b.fillRect(X, Y, W, H);
+    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over';
+    sc.save(); sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalCompositeOperation = 'source-atop';
+    sc.drawImage(tintScrB, 0, 0, r.w, r.h, 0, 0, r.w, r.h); sc.restore();
+  }
   /** Máscara moldada (src, origem gx0/gy0 em px da máscara) → textura do material no rascunho.
    *  m = transformação mundo→px do alvo; lim = retângulo do alvo a que se limitar (opcional). */
   function wcPrepare(m, TW, TH, st, src, gx0, gy0, w, h, mpx, lim) {
@@ -1363,6 +1417,8 @@
     }
     sc.globalCompositeOperation = 'source-in'; sc.fillStyle = pat || t.base;
     sc.fillRect(-(m.e - r.x) / m.a, -(m.f - r.y) / m.d, r.w / m.a, r.h / m.d);
+    var wimg = pat && WC_TEX.indexOf(t.id) !== -1 ? wcImage(t.id) : null;
+    if (wimg && typeof DOMMatrix !== 'undefined') wcDetile(sc, m, r, t.id, wimg, tintTexScale(st), v);
     sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalCompositeOperation = 'source-over';
     r.alpha = tintOpacity(st) * v.ov;
     return r;
@@ -1761,7 +1817,7 @@
     g.items.forEach(function (it) {
       var im = rangeImg(it.set, it.id);
       if (!im) { all = false; return; }
-      c.globalAlpha = it.L === 0 ? .7 : 1; // manchas de grama um pouco transparentes: o terreno aparece por baixo
+      c.globalAlpha = it.L === 0 ? .9 : 1; // manchas de grama um pouco transparentes: o terreno aparece por baixo
       c.drawImage(im, it.x - it.w / 2, it.y - it.h * it.ay, it.w, it.h); // base da peça sobre o caminho
     });
     cv.complete = all;
@@ -3214,7 +3270,7 @@
     finally {
       if (chartMid && chartMid !== keep.mid) { chartMid.tint.width = chartMid.tint.height = 0; chartMid.other.width = chartMid.other.height = 0; }
       [tintTmp, tintScr, opTmp, fillTmp].forEach(function (cv) { if (cv) { cv.width = 0; cv.height = 0; } });
-      chartMid = keep.mid; midSpare = keep.spare; midJob = keep.job; tintTmp = null; tintScr = null; opTmp = null; fillTmp = null;
+      chartMid = keep.mid; midSpare = keep.spare; midJob = keep.job; tintTmp = null; tintScr = null; tintScrB = null; opTmp = null; fillTmp = null;
     }
     cv.toBlob(function (blob) {
       if (!blob) return;
