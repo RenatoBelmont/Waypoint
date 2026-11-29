@@ -2386,7 +2386,8 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
 .lp-map-open svg { flex-shrink: 0; margin-right: .25rem; }
 /* Barra de opções do Atlas com altura fixa: se ela quebrasse em 2 linhas numa ferramenta e 1 na
    outra, o canvas mudaria de altura ao trocar de ferramenta e o mapa "pularia" sob o cursor. */
-.at-stage .lp-optbar, .lp-plan .lp-optbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; height: 2.75rem; min-height: 2.75rem; white-space: nowrap; scrollbar-width: thin; }
+/* barra de opções: altura com folga em cima e embaixo (a barra de rolagem horizontal ocupa a parte de baixo) */
+.at-stage .lp-optbar, .lp-plan .lp-optbar { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; height: 3.5rem; min-height: 3.5rem; padding-top: .5rem; padding-bottom: .5rem; white-space: nowrap; scrollbar-width: thin; }
 .at-stage .lp-optbar > * { flex-shrink: 0; }
 .at-stage .at-terrains, .at-stage .at-stamps { flex-wrap: nowrap; }
 .at-stage .at-opt input[type=range] { width: 5rem; }
@@ -2641,11 +2642,15 @@ html, body { touch-action: pan-x pan-y; }
 .at-lib-tabs { display: flex; gap: .25rem; padding: .5rem .75rem 0; overflow-x: auto; scrollbar-width: thin; }
 .at-lib-tabs button { flex: none; padding: .3rem .6rem; border-radius: 999px; border: 1px solid rgb(var(--border-default)); background: none; font-size: 12px; color: rgb(var(--text-secondary, var(--text-primary))); cursor: pointer; }
 .at-lib-tabs button.at-lib-tab-on { background: var(--acc); border-color: var(--acc); color: #fff; }
-.at-lib-grid { grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); }
-.at-lib-item { aspect-ratio: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 3px; }
-.at-lib-item span { display: block; width: 56px; height: 56px; background-repeat: no-repeat; }
-.at-lib-item em { font-style: normal; font-size: 10px; line-height: 1.15; color: rgb(var(--text-muted)); text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-lib-grid { grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: .5rem; }
+.at-lib-item { aspect-ratio: auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .3rem; padding: .4rem .25rem .45rem; height: auto; }
+.at-lib-item span { display: block; flex: none; width: 56px; height: 56px; background-repeat: no-repeat; }
+.at-lib-item em { font-style: normal; font-size: 11px; line-height: 1.2; color: rgb(var(--text-secondary, var(--text-primary))); text-align: center; width: 100%; min-height: 2.4em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+.at-lib-tabs { padding-bottom: .5rem; }
+.at-lib .at-picker-head input { max-width: 13rem; }
 .at-lib-cur span { display: block; width: 30px; height: 30px; background-repeat: no-repeat; }
 .at-flip { display: inline-flex; gap: .25rem; }
 .at-flip .lp-mini-btn { min-width: 1.75rem; font-size: 14px; line-height: 1; }
 .at-flip .lp-mini-btn.at-flip-on { background: var(--acc); color: #fff; border-color: var(--acc); }
+.at-lib-tabs { flex: none; align-items: center; min-height: 2.75rem; padding: .5rem .75rem .625rem; }
+.at-lib-tabs button { line-height: 1.25; padding: .35rem .7rem; }

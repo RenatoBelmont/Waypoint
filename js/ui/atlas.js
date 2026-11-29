@@ -79,7 +79,7 @@
     var big = Math.max(img.width, img.height);
     if (px * 1.05 >= big / 2) return img; // perto do tamanho original: usa a imagem
     var lvl = 0, cur = big; while (cur / 2 >= px && lvl < 6) { cur /= 2; lvl++; }
-    var mips = e.mips;
+    var mips = e.mips || (e.mips = []);
     for (var j = 1; j <= lvl; j++) if (!mips[j]) { // cada nível sai do anterior (metade), como um mipmap
       var src = j === 1 ? img : mips[j - 1], cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.round(img.width / Math.pow(2, j))); cv.height = Math.max(1, Math.round(img.height / Math.pow(2, j)));
@@ -210,7 +210,7 @@
     pan: { label: 'Mover a vista', icon: 'hand', key: 'h', hint: 'Arraste pra mover · roda do mouse aproxima · Espaço+arrastar funciona em qualquer ferramenta' },
     brush: { label: 'Pincel de terreno', icon: 'brush', key: 'b', hint: 'Pinte o terreno escolhido · traços novos cobrem os antigos' },
     eraser: { label: 'Borracha de terreno', icon: 'eraser', key: 'e', hint: 'Apaga só o terreno pintado (carimbos e textos ficam)' },
-    stamp: { label: 'Carimbo', icon: 'stamp', key: 's', hint: 'Clique pra carimbar · com "Espalhar", arraste pra semear vários' },
+    stamp: { label: 'Carimbo', icon: 'stamp', key: 's', hint: 'Clique pra carimbar (depois vai pra seta, pra ajustar tamanho, giro e espelho) · com "Espalhar", arraste pra semear vários' },
     text: { label: 'Rótulo', icon: 'type', key: 't', hint: 'Clique e digite · Enter confirma · ajuste estilo e curva no painel' },
     region: { label: 'Região', icon: 'pentagon', key: 'r', hint: 'Clique ponto a ponto · duplo clique ou Enter fecha · Esc cancela' },
     marquee: { label: 'Selecionar área', icon: 'select-area', key: 'q', hint: 'Arraste um retângulo pra selecionar vários objetos (carimbos, rótulos, regiões, caminhos, relevos) · arraste a seleção pra mover · Delete apaga todos · Esc limpa' },
@@ -311,7 +311,7 @@
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
   var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', rangeKind: 'range', rangeDensity: 1, regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, stampFx: false, stampFy: false, stampRandFlip: false, recentLib: [], libTheme: null, recentTex: [], recentDecal: [] };
-  var decoLayer = null, decoLayerKey = '', decoPending = false, decoView = null;
+  var decoLayer = null, decoLayerKey = '', decoPending = false, decoView = null, decoHas = false;
   var stampLayer = null, stampLayerKey = '', stampContent = '', stampView = null;
   var multi = []; // seleção em área: [{ type, id }] de carimbos, rótulos, regiões e caminhos
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
@@ -1124,7 +1124,7 @@
   var chartMid = null; // { key, tint, other }
   function midKey(map, v, w, h) {
     var n = 0; map.strokes.forEach(function (st) { if (st.t !== 'land' && st.t !== 'sea') n += st.p ? st.p.length : 1; });
-    return [map.id, v.x.toFixed(2), v.y.toFixed(2), v.z.toFixed(5), w, h, map.strokes.length, n, map._sv || 0].join('|');
+    return [map.id, v.x.toFixed(2), v.y.toFixed(2), v.z.toFixed(5), w, h, n, terrSigNoPts(map)].join('|');
   }
   function buildChartMid(map, v, W, H, tw, th) { midJobStep(map, v, W, H, tw, th, 0); }
   // Reconstrução das camadas em etapas: com `budget` (ms) pinta traços até estourar o tempo e continua
@@ -1948,7 +1948,7 @@
     imgCache[id] = { img: null, loading: true };
     GDC.imageStore.getURL(id).then(function (url) {
       if (!url) { imgCache[id] = { img: null, missing: true }; return; }
-      var im = new Image(); im.onload = function () { imgCache[id] = { img: im }; terrainKey = ''; requestDraw(); }; im.src = url;
+      var im = new Image(); im.onload = function () { if (typeof wcWarm === 'function') wcWarm(im); imgCache[id] = { img: im }; terrainKey = ''; stampVer++; requestDraw(); }; im.src = url;
     });
     return imgCache[id];
   }
@@ -1968,10 +1968,13 @@
       else { c.strokeStyle = 'rgba(0,0,0,.25)'; c.setLineDash([3, 3]); c.strokeRect(-unit * .6, -unit * .6, unit * 1.2, unit * 1.2); }
     } else if (PACK_BR[st.k]) {
       var pimg = packImage(st.k);
-      if (pimg) { var pw = pimg.width, ph = pimg.height, psc = unit * 2 / Math.max(pw, ph); c.drawImage(pimg, -pw * psc / 2, -ph * psc / 2, pw * psc, ph * psc); }
+      if (pimg) { var pe = packImgs[st.k]; if (!pe.mips) pe.mips = []; var pw = pimg.width, ph = pimg.height, psc = unit * 2 / Math.max(pw, ph); c.drawImage(stampMip(pe, pimg, unit * 2 * (Math.hypot(c.getTransform().a, c.getTransform().b) || 1)), -pw * psc / 2, -ph * psc / 2, pw * psc, ph * psc); }
     } else if (st.k === 'image' && st.imageId) {
       var e = loadImage(st.imageId);
-      if (e && e.img) { var w = e.img.width, h = e.img.height, sc = unit * 2 / Math.max(w, h); c.drawImage(e.img, -w * sc / 2, -h * sc / 2, w * sc, h * sc); }
+      if (e && e.img) { // imagem do usuário (pode ser uma foto enorme): desenhada de um mipmap, não da original
+        if (!e.mips) e.mips = [];
+        var w = e.img.width, h = e.img.height, sc = unit * 2 / Math.max(w, h), dk2 = Math.hypot(c.getTransform().a, c.getTransform().b) || 1;
+        c.drawImage(stampMip(e, e.img, unit * 2 * dk2), -w * sc / 2, -h * sc / 2, w * sc, h * sc); }
       else { c.strokeStyle = S.ink; c.setLineDash([3, 3]); c.strokeRect(-unit, -unit, unit * 2, unit * 2); }
     } else {
       var def = STAMPS[st.k] || STAMPS.poi;
@@ -2007,6 +2010,56 @@
     return { st: st, text: text, px: st.px * l.size };
   }
   var labelWidths = {}, labelWidthsN = 0;
+  /** Desenha o texto do rótulo centrado em (0,0) no contexto g, com fonte de fs px; devolve a largura total. */
+  function paintLabelText(g, m, l, S, fs) {
+    g.font = m.st.weight + ' ' + fs + 'px ' + m.st.font; g.textBaseline = 'middle'; g.textAlign = 'center';
+    var spacing = m.st.spacing * fs;
+    // larguras das letras medidas uma vez por texto/fonte (a 100 px) e escaladas
+    var wk = m.st.weight + '|' + m.st.font + '|' + m.text, base = labelWidths[wk];
+    if (!base) {
+      g.font = m.st.weight + ' 100px ' + m.st.font; base = labelWidths[wk] = m.text.split('').map(function (ch) { return g.measureText(ch).width; });
+      g.font = m.st.weight + ' ' + fs + 'px ' + m.st.font;
+      if (++labelWidthsN > 400) { labelWidths = {}; labelWidthsN = 0; }
+    }
+    var widths = base.map(function (w) { return w * fs / 100 + spacing; });
+    var total = widths.reduce(function (a, b) { return a + b; }, 0) - spacing;
+    g.lineJoin = 'round'; g.lineWidth = Math.max(2, fs * 0.22); g.strokeStyle = S.fill; g.fillStyle = l.c || S.ink;
+    var drawChars = function (place) {
+      var acc = -total / 2;
+      m.text.split('').forEach(function (ch, i) { var w = widths[i]; place(ch, acc + (w - spacing) / 2); acc += w; });
+    };
+    if (Math.abs(l.curve) < 0.02) {
+      drawChars(function (ch, x) { g.strokeText(ch, x, 0); }); drawChars(function (ch, x) { g.fillText(ch, x, 0); });
+    } else {
+      // texto ao longo de um arco: curve 1 = meia volta; positivo curva pra cima
+      var R = total / (Math.abs(l.curve) * Math.PI), dir = l.curve > 0 ? 1 : -1;
+      var place = function (fn) {
+        drawChars(function (ch, x) { var a = x / R; g.save(); g.translate(Math.sin(a) * R, dir * (R - Math.cos(a) * R)); g.rotate(dir * a); fn(ch); g.restore(); });
+      };
+      place(function (ch) { g.strokeText(ch, 0, 0); }); place(function (ch) { g.fillText(ch, 0, 0); });
+    }
+    return total;
+  }
+  function labelTotal(m, fs) {
+    var base = labelWidths[m.st.weight + '|' + m.st.font + '|' + m.text]; if (!base) return null;
+    return base.reduce(function (a, w) { return a + w * fs / 100 + m.st.spacing * fs; }, 0) - m.st.spacing * fs;
+  }
+  // Rótulos prontos em imagem (por texto, estilo, cor, curva e nível de tamanho em 1/4 de oitava):
+  // desenhar letra por letra com contorno a cada quadro era o que mais pesava no arrasto e no zoom.
+  var labelBmp = new Map();
+  function labelBitmap(m, l, S, fs, dk) {
+    var fb = Math.pow(2, Math.round(Math.log2(fs) * 4) / 4), key = [m.text, l.style, l.c || '', S.fill, S.ink, l.curve.toFixed(2), fb.toFixed(3), dk].join('|'), e = labelBmp.get(key);
+    if (e) { labelBmp.delete(key); labelBmp.set(key, e); return e; }
+    var tot = labelTotal(m, fb); if (tot == null) return null; // larguras ainda não medidas: o 1º quadro desenha direto
+    var bend = Math.abs(l.curve) < 0.02 ? 0 : tot * Math.min(1, Math.abs(l.curve)) * .7;
+    var w = tot + fb * 2, h = fb * 2.2 + bend * 2, cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.ceil(w * dk)); cv.height = Math.max(1, Math.ceil(h * dk));
+    var g = cv.getContext('2d'); g.setTransform(dk, 0, 0, dk, w * dk / 2, h * dk / 2); paintLabelText(g, m, l, S, fb);
+    e = { cv: cv, w: w, h: h, fb: fb }; labelBmp.set(key, e);
+    while (labelBmp.size > 160) labelBmp.delete(labelBmp.keys().next().value);
+    return e;
+  }
+  var labelWidths = {}, labelWidthsN = 0;
   function drawLabel(c, l, S, v, selected) {
     var m = labelMetrics(l), fs = m.px * v.z;
     if (fs < 3) return;
@@ -2015,39 +2068,10 @@
     var cw = c.canvas.width / (c.getTransform().a || 1), chh = c.canvas.height / (c.getTransform().d || 1), ext = fs * (m.text.length * .7 + 2);
     if (!selected && (p[0] < -ext || p[1] < -ext || p[0] > cw + ext || p[1] > chh + ext)) return;
     c.save(); c.translate(p[0], p[1]); c.rotate(l.r * Math.PI / 180);
-    c.font = m.st.weight + ' ' + fs + 'px ' + m.st.font; c.textBaseline = 'middle';
-    var spacing = m.st.spacing * fs;
-    // larguras das letras medidas uma vez por texto/fonte (a 100 px) e escaladas — antes media cada letra a cada quadro
-    var wk = m.st.weight + '|' + m.st.font + '|' + m.text, base = labelWidths[wk];
-    if (!base) {
-      c.font = m.st.weight + ' 100px ' + m.st.font; base = labelWidths[wk] = m.text.split('').map(function (ch) { return c.measureText(ch).width; });
-      c.font = m.st.weight + ' ' + fs + 'px ' + m.st.font;
-      if (++labelWidthsN > 400) { labelWidths = {}; labelWidthsN = 0; }
-    }
-    var widths = base.map(function (w) { return w * fs / 100 + spacing; });
-    var total = widths.reduce(function (a, b) { return a + b; }, 0) - spacing;
-    c.lineJoin = 'round'; c.lineWidth = Math.max(2, fs * 0.22); c.strokeStyle = S.fill; c.fillStyle = l.c || S.ink;
-    var drawChars = function (place) {
-      var acc = -total / 2;
-      m.text.split('').forEach(function (ch, i) {
-        var w = widths[i]; var center = acc + (w - spacing) / 2; place(ch, center); acc += w;
-      });
-    };
-    if (Math.abs(l.curve) < 0.02) {
-      c.textAlign = 'center';
-      drawChars(function (ch, x) { c.strokeText(ch, x, 0); }); drawChars(function (ch, x) { c.fillText(ch, x, 0); });
-    } else {
-      // texto ao longo de um arco: curve 1 = meia volta; positivo curva pra cima
-      var R = total / (Math.abs(l.curve) * Math.PI), dir = l.curve > 0 ? 1 : -1;
-      c.textAlign = 'center';
-      var place = function (fn) {
-        drawChars(function (ch, x) {
-          var a = x / R;
-          c.save(); c.translate(Math.sin(a) * R, dir * (R - Math.cos(a) * R)); c.rotate(dir * a); fn(ch); c.restore();
-        });
-      };
-      place(function (ch) { c.strokeText(ch, 0, 0); }); place(function (ch) { c.fillText(ch, 0, 0); });
-    }
+    var dk = Math.round((Math.hypot(c.getTransform().a, c.getTransform().b) || 1) * 4) / 4, total;
+    var bm = fs <= 400 && labelBitmap(m, l, S, fs, dk);
+    if (bm) { var k = fs / bm.fb; c.drawImage(bm.cv, -bm.w * k / 2, -bm.h * k / 2, bm.w * k, bm.h * k); total = labelTotal(m, fs); }
+    else total = paintLabelText(c, m, l, S, fs);
     if (selected) { c.strokeStyle = '#3b82f6'; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.strokeRect(-total / 2 - 6, -fs * .7, total + 12, fs * 1.4); }
     c.restore();
   }
@@ -2246,7 +2270,9 @@
    *  bloco junta 2×2, 4×4… células, pra ficarem sempre ~20 imagens na tela (eram centenas de células
    *  pequenas com o mapa afastado, e pintar tantas imagens pesava mais que montá-las). Monta no máximo
    *  ~4 ms de blocos novos por quadro; durante o zoom só reaproveita os prontos (esticados). */
+  var decoDrawnN = 0;
   function drawMeadowDeco(c, map, v, W, H, budgetMs) {
+    decoDrawnN = 0;
     var strokes = map.strokes; if (!strokes.length || map.kind === 'hex') return false;
     var k = c.getTransform ? c.getTransform().a : 1, q = v.z * k; // px do canvas por unidade (resolução)
     // LOD pelo zoom em px CSS (não muda com a densidade de pixels da tela): nada abaixo de 15%, tudo a partir de 80%
@@ -2255,7 +2281,7 @@
     var hasMeadow = false; for (var i = 0; i < strokes.length; i++) if (strokes[i].t === 'meadow') { hasMeadow = true; break; }
     if (!hasMeadow) return false;
     var lod = Math.ceil(frac * 4) / 4, r = Math.min(2, Math.max(1 / 8, Math.pow(2, Math.round(Math.log2(Math.max(q, 1 / 8)))))); // ~1 px de bloco por px de tela
-    var ver = map.id + '|' + strokes.length + '|' + (map._sv || 0);
+    var ver = map.id + '|' + terrSig(map);
     if (decoSigs.ver !== ver) decoSigs = { ver: ver, cells: {} };
     var lvl = Math.max(0, Math.ceil(Math.log2(1 / Math.max(v.z, .01)))), nC = Math.pow(2, lvl), T = DECO_CELL * nC; // bloco ≥ ~256 px CSS
     var t0 = performance.now(), pending = false, maxMs = budgetMs || 6, nDrawn = 0;
@@ -2301,6 +2327,7 @@
       if (e && !e.empty) { var p = toScreen(e.x, e.y, v); c.drawImage(e.cv, p[0], p[1], e.s * v.z, e.s * v.z); nDrawn++; }
     }
     c.restore();
+    decoDrawnN = nDrawn;
     if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.decoCells = nDrawn; // medição (testes)
     return pending;
   }
@@ -2323,7 +2350,8 @@
     if (vis('terrain') && map.kind !== 'hex') {
       // decoração do Campo: na tela vem pronta numa camada (opts.deco, refeita só quando a vista para ou o
       // conteúdo muda, e deslocada/escalada enquanto isso); na exportação, desenhada direto
-      if (opts.deco) { var dx = opts.deco.xf; if (dx) c.drawImage(opts.deco.cv, dx.dx, dx.dy, W * dx.s, H * dx.s); else c.drawImage(opts.deco.cv, 0, 0, W, H); }
+      if (opts.deco === 'none') { /* sem decoração na tela: não pinta uma camada vazia do tamanho da tela */ }
+      else if (opts.deco) { var dx = opts.deco.xf; if (dx) c.drawImage(opts.deco.cv, dx.dx, dx.dy, W * dx.s, H * dx.s); else c.drawImage(opts.deco.cv, 0, 0, W, H); }
       else if (!opts.terrain) drawMeadowDeco(c, map, v, W, H, 1e9);
     }
     if (vis('decor')) drawSurfaceGrid(c, map, S, v, W, H);
@@ -2368,7 +2396,24 @@
   }
   var cacheView = null, cacheContent = '', settleTimer = null, settledKey = '';
   /** O que o terreno desenhado depende, fora a vista. */
-  function contentKey(map) { return [map.id, canvas.width, canvas.height, map.strokes.length, map._sv || 0, map.kind === 'hex' ? JSON.stringify(map.hex.tiles).length : 0].join('|'); }
+  /** Assinatura só do TERRENO (traços, balde, peças hex, tamanho e estilo do mapa). Antes as chaves das
+   *  camadas usavam o contador geral _sv: carimbar, espelhar, mover um rótulo… refaziam o terreno inteiro
+   *  (100–600 ms num mapa cheio). Traços só são acrescentados ou removidos (desfazer), então quantidade +
+   *  id e pontos do último bastam; desfazer e trocar por outro traço muda o id. */
+  var terrMemo = { k: '', sig: '' };
+  /** Igual a terrSig, mas sem os pontos do último traço: as camadas da Carta acompanham Terra/Mar trecho a
+   *  trecho (e midKey já soma os pontos dos outros traços), então crescer o traço não as invalida. */
+  function terrSigNoPts(map) { var sg = terrSig(map).split(','); sg[1] = sg[1].split(':')[0]; return sg.join(','); }
+  function terrSig(map) {
+    var n = map.strokes.length, last = n ? map.strokes[n - 1] : null, lk = last ? last.id + ':' + (last.p ? last.p.length : 'f') : '';
+    var mk = map.id + '|' + (map._sv || 0) + '|' + n + '|' + lk; // recalcula só quando o mapa muda (hex: conteúdo das peças)
+    if (terrMemo.k !== mk) {
+      var b = mapBounds(map);
+      terrMemo = { k: mk, sig: [n, lk, b.x, b.y, b.w, b.h, map.style, map.kind === 'hex' ? hashStr(JSON.stringify(map.hex.tiles) + JSON.stringify(map.tileset || [])) : 0].join(',') };
+    }
+    return terrMemo.sig;
+  }
+  function contentKey(map) { return [map.id, canvas.width, canvas.height, terrSig(map)].join('|'); }
   function syncTerrainCache(map) {
     if (!terrainCache || !canvas) return;
     var key = viewKey(map);
@@ -2378,10 +2423,14 @@
     renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
     cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = contentKey(map);
   }
-  function viewKey(map) { return [map.id, view.x.toFixed(2), view.y.toFixed(2), view.z.toFixed(5), canvas.width, canvas.height, map.strokes.length, map._sv || 0].join('|'); }
+  function viewKey(map) { return [map.id, view.x.toFixed(2), view.y.toFixed(2), view.z.toFixed(5), canvas.width, canvas.height, terrSig(map)].join('|'); }
 
   function draw() {
     if (!canvas || !root) return;
+    var dT0 = performance.now();
+    try { drawInner(); } finally { var A = GDC.ui.atlas; if (A) { A.drawMs = A.drawMs || []; A.drawMs.push(performance.now() - dT0); if (A.drawMs.length > 300) A.drawMs.shift(); } } // medição (testes)
+  }
+  function drawInner() {
     var map = activeMap();
     var W = canvas.width / dpr, H = canvas.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2417,7 +2466,7 @@
     var dKey = terrainKey + '|' + decoVer, decoXf = null;
     if (!xform && (dKey !== decoLayerKey || decoPending)) {
       var dc = decoLayer.getContext('2d'); dc.setTransform(1, 0, 0, 1, 0, 0); dc.clearRect(0, 0, decoLayer.width, decoLayer.height); dc.setTransform(dpr, 0, 0, dpr, 0, 0);
-      decoPending = drawMeadowDeco(dc, map, view, W, H, 8); decoLayerKey = dKey; decoView = { x: view.x, y: view.y, z: view.z };
+      decoPending = drawMeadowDeco(dc, map, view, W, H, 8); decoLayerKey = dKey; decoView = { x: view.x, y: view.y, z: view.z }; decoHas = decoDrawnN > 0;
       if (decoPending) requestDraw();
     } else if (decoView && (decoView.x !== view.x || decoView.y !== view.y || decoView.z !== view.z)) decoXf = { dx: (decoView.x - view.x) * view.z, dy: (decoView.y - view.y) * view.z, s: view.z / decoView.z };
     // camada dos carimbos: com muitos carimbos, desenhar um por um a cada quadro de arrasto/zoom pesava.
@@ -2452,7 +2501,7 @@
       lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over';
       terrainImg = liveComp;
     }
-    drawScene(ctx, map, view, W, H, { terrain: terrainImg, terrainXform: xform, deco: { cv: decoLayer, xf: decoXf }, stamps: stampOpt, selected: selected, selSector: selected && selected.type === 'sector' ? selected : null });
+    drawScene(ctx, map, view, W, H, { terrain: terrainImg, terrainXform: xform, deco: decoHas ? { cv: decoLayer, xf: decoXf } : 'none', stamps: stampOpt, selected: selected, selSector: selected && selected.type === 'sector' ? selected : null });
     drawMulti(ctx, map);
     drawDraft(map);
   }
@@ -2744,6 +2793,9 @@
         requestDraw();
       } else {
         mutate(function (m) { m.stamps.push(first); });
+        // carimbo único: vai pra seta com ele selecionado (alças de tamanho e giro, painel, F espelha);
+        // pra carimbar de novo, é só voltar à ferramenta (S). Com "Espalhar", continua no Carimbo.
+        ui.tool = 'select'; renderRail(); renderOptbar(); setCursor();
         selected = { type: 'stamp', id: first.id }; refreshPanel();
       }
       return;
@@ -3135,7 +3187,7 @@
   function libNorm(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
   function libThumb(d, size) {
     var cell = 72, k = size / cell, i = d.i, n = d.cat.items.length, rows = Math.ceil(n / 6);
-    return 'background-image:url(assets/estampas/' + d.theme.id + '/' + d.cat.id + '/_miniaturas.webp);background-size:' + (6 * size) + 'px ' + (rows * size) + 'px;background-position:-' + ((i % 6) * size) + 'px -' + (Math.floor(i / 6) * size) + 'px';
+    return 'background-image:url(assets/estampas/' + d.theme.id + '/' + d.cat.id + '/miniaturas.webp);background-size:' + (6 * size) + 'px ' + (rows * size) + 'px;background-position:-' + ((i % 6) * size) + 'px -' + (Math.floor(i / 6) * size) + 'px';
   }
   function openLibPicker(anchor) {
     closePicker();
