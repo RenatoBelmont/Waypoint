@@ -15,7 +15,7 @@
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.20.2';
+  var APP_VERSION = '3.20.3';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
@@ -1030,6 +1030,27 @@
   function aStr(v, max) { return typeof v === 'string' ? v.slice(0, max || 200) : ''; }
   function aColor(v) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null; }
   function aId(v, prefix) { return typeof v === 'string' && v ? v.slice(0, 80) : makeId(prefix); }
+  /** Simplifica um traço (Ramer–Douglas–Peucker, como o simplify-js): tira pontos que se desviam menos de
+   *  `eps` unidades da linha entre os vizinhos. Traços à mão vêm com um ponto a cada ~2–4 unidades; num
+   *  pincel de 100–400 unidades, desvio de ~1 unidade não se vê — e o mapa salvo, a memória, a costa, o
+   *  apagar e as aquarelas ficam proporcionalmente mais leves. */
+  function simplifyStrokePts(pts, eps) {
+    var n = pts.length / 2; if (n < 3) return pts;
+    var keep = new Uint8Array(n), stack = [0, n - 1], e2 = eps * eps;
+    keep[0] = keep[n - 1] = 1;
+    while (stack.length) {
+      var j = stack.pop(), i = stack.pop(), ax = pts[i * 2], ay = pts[i * 2 + 1], bx = pts[j * 2], by = pts[j * 2 + 1];
+      var dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, best = -1, bd = e2;
+      for (var k = i + 1; k < j; k++) {
+        var px = pts[k * 2] - ax, py = pts[k * 2 + 1] - ay, t = L ? Math.max(0, Math.min(1, (px * dx + py * dy) / L)) : 0;
+        var qx = px - t * dx, qy = py - t * dy, d = qx * qx + qy * qy;
+        if (d > bd) { bd = d; best = k; }
+      }
+      if (best > 0) { keep[best] = 1; stack.push(i, best, best, j); }
+    }
+    var out = []; for (var q = 0; q < n; q++) if (keep[q]) out.push(pts[q * 2], pts[q * 2 + 1]);
+    return out;
+  }
   function aPts(v, maxPts) {
     if (!Array.isArray(v)) return [];
     var out = [];
@@ -1062,9 +1083,14 @@
     var PACK_ID = /^(px|bk|ob)-/;
     m.strokes = (Array.isArray(raw.strokes) ? raw.strokes : []).slice(0, ATLAS_MAX.strokes).map(function (st) {
       if (!st || typeof st !== 'object' || PACK_ID.test(String(st.t))) return null;
-      var pts = aPts(st.p, ATLAS_MAX.points);
+      // simplifica ANTES do teto de pontos: antes o teto cortava a ponta de traços longos (mais de 4000
+      // pontos) ao recarregar; simplificado, o traço inteiro cabe
+      var pts = aPts(st.p, Math.max(ATLAS_MAX.points, 8000));
       if (pts.length < 2) return null;
-      var out = { id: aId(st.id, 'st'), t: aStr(st.t, 30) || 'sand', s: aNum(st.s, 1, 2000, 60), p: pts };
+      var sz = aNum(st.s, 1, 2000, 60);
+      if (!st.fill && pts.length > 80) pts = simplifyStrokePts(pts, Math.max(0.4, sz * 0.004)); // ~1,5 unidade num pincel de 380
+      if (pts.length > ATLAS_MAX.points * 2) pts = pts.slice(0, ATLAS_MAX.points * 2);
+      var out = { id: aId(st.id, 'st'), t: aStr(st.t, 30) || 'sand', s: sz, p: pts };
       if (Number(st.o) > 0 && Number(st.o) < 1) out.o = aNum(st.o, 0.05, 1, 1); // opacidade (rev. 2)
       if (Number(st.f) > 0 && Number(st.f) <= 1) out.f = aNum(st.f, 0.05, 1, 0.5); // força da aquarela (rev. 5)
       if (Number(st.ts) > 0) out.ts = aNum(st.ts, 0.05, 3, 0.4); // tamanho da textura (rev. 6)

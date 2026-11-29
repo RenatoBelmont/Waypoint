@@ -991,6 +991,7 @@
     var key = coastKey(map);
     if (coastState && coastState.mapId === map.id && coastState.key === key) return coastState;
     var t0 = performance.now();
+    if (coastPatch(map, key, t0)) return coastState;
     coastNoise();
     var b = mapBounds(map), f = Math.max(b.w, b.h) / 1600;
     var rpx = Math.max(0.5, Math.sqrt(b.w * b.h / 1.5e6));
@@ -1022,9 +1023,52 @@
     readMask(cs, 0, 0, Wc, Hc);
     coastDistance(cs, 0, 0, Wc, Hc);
     coastShade(cs, 0, 0, Wc, Hc);
-    cs.key = key;
+    cs.key = key; cs.parts = coastParts(map); cs.bkey = [b.x, b.y, b.w, b.h].join(',');
     if (GDC.ui.atlas) GDC.ui.atlas.lastCoastBuildMs = Math.round(performance.now() - t0); // medição (testes)
     return cs;
+  }
+  /** Traços que mexem na terra (Terra, Mar, borracha), na ordem, com a caixa (mundo) que ocupam na máscara. */
+  function coastParts(map) {
+    var out = [];
+    map.strokes.forEach(function (st) {
+      if (st.t !== 'land' && !cutsLand(st)) return;
+      var b = strokeBox(st), m = st.fill ? 2 : st.s * 0.1 + 4; // o traço na máscara vai até 0,59·s do centro (strokeBox já tem 0,5·s)
+      out.push({ k: st.id + ':' + (st.fill ? 'f' : '') + ':' + st.s, b: [b[0] - m, b[1] - m, b[2] + m, b[3] + m], st: st });
+    });
+    return out;
+  }
+  /** Desfazer/refazer (ou apagar) traços de terra: refaz só o retângulo deles — máscara, distância e
+   *  tinta da costa — em vez do mapa inteiro (~0,4 s num mapa cheio). Vale quando a lista de traços de terra
+   *  só ganhou ou perdeu alguns traços (a ordem dos que ficaram é a mesma). */
+  function coastPatch(map, key, t0) {
+    var cs = coastState, b = mapBounds(map);
+    if (!cs || cs.mapId !== map.id || !cs.parts || cs.bkey !== [b.x, b.y, b.w, b.h].join(',')) return false;
+    var now = coastParts(map), oldK = {}, newK = {}, changed = [], i;
+    cs.parts.forEach(function (q) { oldK[q.k] = q; }); now.forEach(function (q) { newK[q.k] = q; });
+    cs.parts.forEach(function (q) { if (!newK[q.k]) changed.push(q.b); });
+    now.forEach(function (q) { if (!oldK[q.k]) changed.push(q.b); });
+    if (!changed.length || changed.length > 12) return false;
+    var keepOld = cs.parts.filter(function (q) { return newK[q.k]; }).map(function (q) { return q.k; }).join('|');
+    var keepNew = now.filter(function (q) { return oldK[q.k]; }).map(function (q) { return q.k; }).join('|');
+    if (keepOld !== keepNew) return false; // ordem mudou: refaz tudo
+    var R = changed.reduce(function (a, q) { return [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[2], q[2]), Math.max(a[3], q[3])]; }, [1e9, 1e9, -1e9, -1e9]);
+    var x0 = Math.max(0, Math.floor((R[0] - cs.ox) / cs.rpx) - 1), y0 = Math.max(0, Math.floor((R[1] - cs.oy) / cs.rpx) - 1);
+    var x1 = Math.min(cs.W, Math.ceil((R[2] - cs.ox) / cs.rpx) + 1), y1 = Math.min(cs.H, Math.ceil((R[3] - cs.oy) / cs.rpx) + 1);
+    if (x1 <= x0 || y1 <= y0) { cs.parts = now; cs.key = key; return true; }
+    if ((x1 - x0) * (y1 - y0) > cs.W * cs.H * 0.6) return false; // quase o mapa todo: tanto faz refazer tudo
+    // máscara: limpa o retângulo e repinta, na ordem, os traços de terra que passam por ele
+    var mc = cs.mc, wx0 = cs.ox + x0 * cs.rpx, wy0 = cs.oy + y0 * cs.rpx, wx1 = cs.ox + x1 * cs.rpx, wy1 = cs.oy + y1 * cs.rpx;
+    mc.setTransform(1, 0, 0, 1, 0, 0); mc.globalCompositeOperation = 'source-over'; mc.globalAlpha = 1; mc.clearRect(x0, y0, x1 - x0, y1 - y0);
+    mc.setTransform(1 / cs.rpx, 0, 0, 1 / cs.rpx, -cs.ox / cs.rpx, -cs.oy / cs.rpx);
+    mc.save(); mc.beginPath(); mc.rect(wx0, wy0, wx1 - wx0, wy1 - wy0); mc.clip(); clipPaper(mc, map);
+    for (i = 0; i < now.length; i++) { var q = now[i].b; if (q[2] < wx0 || q[0] > wx1 || q[3] < wy0 || q[1] > wy1) continue; maskStroke(mc, now[i].st); }
+    mc.restore();
+    // distância e tinta no retângulo (+ alcance das linhas d'água), pelo mesmo caminho do pincel ao vivo
+    coastDirty = coastDirty ? [Math.min(coastDirty[0], x0), Math.min(coastDirty[1], y0), Math.max(coastDirty[2], x1), Math.max(coastDirty[3], y1)] : [x0, y0, x1, y1];
+    processCoastDirty(map);
+    cs.parts = now; cs.key = key;
+    if (GDC.ui.atlas) { GDC.ui.atlas.lastCoastBuildMs = Math.round(performance.now() - t0); GDC.ui.atlas.coastPatched = (GDC.ui.atlas.coastPatched || 0) + 1; } // medição (testes)
+    return true;
   }
   /** Traço na máscara de terra (borda macia, como o disco macio do Map Scribe). */
   function maskStroke(mc, st) {
@@ -1149,6 +1193,7 @@
     cs.mc.setTransform(1 / cs.rpx, 0, 0, 1 / cs.rpx, -cs.ox / cs.rpx, -cs.oy / cs.rpx);
     cs.mc.save(); clipPaper(cs.mc, map); maskStroke(cs.mc, seg); cs.mc.restore();
     cs.key = coastKey(map); // a máscara já tem o trecho; a distância/tinta saem no próximo quadro
+    if (cs.parts) cs.parts = coastParts(map); // traço novo/maior entra na lista (pro desfazer refazer só o retângulo dele)
     var r = seg.s * 0.6 + 2 * cs.rpx, xs = [], ys = [];
     for (var i = 0; i < seg.p.length; i += 2) { xs.push(seg.p[i]); ys.push(seg.p[i + 1]); }
     var rect = [Math.floor((Math.min.apply(null, xs) - r - cs.ox) / cs.rpx), Math.floor((Math.min.apply(null, ys) - r - cs.oy) / cs.rpx),
