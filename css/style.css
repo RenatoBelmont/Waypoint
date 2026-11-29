@@ -2636,3 +2636,16 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
    touch-action pan-x pan-y deixa só a rolagem, e js/stylus.js barra os gestos de pinça do Safari. Os
    quadros de desenho (touch-action: none) seguem com o zoom próprio deles. */
 html, body { touch-action: pan-x pan-y; }
+
+/* Biblioteca de estampas do Atlas */
+.at-lib-tabs { display: flex; gap: .25rem; padding: .5rem .75rem 0; overflow-x: auto; scrollbar-width: thin; }
+.at-lib-tabs button { flex: none; padding: .3rem .6rem; border-radius: 999px; border: 1px solid rgb(var(--border-default)); background: none; font-size: 12px; color: rgb(var(--text-secondary, var(--text-primary))); cursor: pointer; }
+.at-lib-tabs button.at-lib-tab-on { background: var(--acc); border-color: var(--acc); color: #fff; }
+.at-lib-grid { grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); }
+.at-lib-item { aspect-ratio: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 3px; }
+.at-lib-item span { display: block; width: 56px; height: 56px; background-repeat: no-repeat; }
+.at-lib-item em { font-style: normal; font-size: 10px; line-height: 1.15; color: rgb(var(--text-muted)); text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-lib-cur span { display: block; width: 30px; height: 30px; background-repeat: no-repeat; }
+.at-flip { display: inline-flex; gap: .25rem; }
+.at-flip .lp-mini-btn { min-width: 1.75rem; font-size: 14px; line-height: 1; }
+.at-flip .lp-mini-btn.at-flip-on { background: var(--acc); color: #fff; border-color: var(--acc); }

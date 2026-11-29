@@ -10,12 +10,12 @@
   // cópia antiga do app, ao abrir um projeto salvo por uma mais nova, normaliza e DESCARTA esses
   // campos em silêncio. Por isso: SUBA ESTE NÚMERO sempre que entrar um campo novo no documento.
   // Cópias com revisão menor que a do arquivo/projeto se recusam a importar e abrem só pra leitura.
-  var DATA_REVISION = 7; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno; 3: pressão da Pencil nos traços do Mural; 4: estilo "Carta" e terrenos Terra/Mar/Campo no Atlas; 5: força (fluxo) dos tingimentos do Atlas; 6: tamanho da textura dos pincéis de aquarela do Atlas; 7: densidade dos relevos (cordilheiras) do Atlas
+  var DATA_REVISION = 8; // 2: opacidade (traços/carimbos), texturas e pincéis do pacote de terreno; 3: pressão da Pencil nos traços do Mural; 4: estilo "Carta" e terrenos Terra/Mar/Campo no Atlas; 5: força (fluxo) dos tingimentos do Atlas; 6: tamanho da textura dos pincéis de aquarela do Atlas; 7: densidade dos relevos (cordilheiras) do Atlas; 8: estampas da biblioteca (k longo) e espelhamento (fx/fy) dos carimbos do Atlas
 
   // Versão do app exibida no rodapé (MAIOR.MENOR.CORREÇÃO). Diferente de DATA_REVISION, que só conta
   // mudanças no formato dos dados: esta sobe a CADA atualização enviada — correção = ajuste/conserto,
   // menor = recurso novo, maior = mudança grande (3.0.0 = redesign no design system Bancada).
-  var APP_VERSION = '3.17.0';
+  var APP_VERSION = '3.18.0';
 
   // ---------- Tipos de projeto ----------
   // Controla quais abas/ferramentas fazem sentido montar e qual conjunto de seções de
@@ -1079,10 +1079,12 @@
     }).filter(Boolean);
     m.stamps = (Array.isArray(raw.stamps) ? raw.stamps : []).slice(0, ATLAS_MAX.items).map(function (st) {
       if (!st || typeof st !== 'object' || PACK_ID.test(String(st.k))) return null;
-      return { id: aId(st.id, 'sp'), k: aStr(st.k, 30) || 'mountain', x: aNum(st.x, -40000, 80000, 0), y: aNum(st.y, -40000, 80000, 0),
+      var so = { id: aId(st.id, 'sp'), k: aStr(st.k, 80) || 'mountain', x: aNum(st.x, -40000, 80000, 0), y: aNum(st.y, -40000, 80000, 0),
         s: aNum(st.s, 0.1, 50, 1), r: aNum(st.r, -360, 360, 0), c: aColor(st.c),
         imageId: typeof st.imageId === 'string' && st.imageId ? st.imageId : null,
         o: Number(st.o) > 0 && Number(st.o) < 1 ? aNum(st.o, 0.05, 1, 1) : undefined };
+      if (st.fx) so.fx = 1; if (st.fy) so.fy = 1; // espelhado na horizontal / vertical
+      return so;
     }).filter(Boolean);
     m.labels = (Array.isArray(raw.labels) ? raw.labels : []).slice(0, ATLAS_MAX.items).map(function (l) {
       if (!l || typeof l !== 'object' || !aStr(l.text, 120).trim()) return null;

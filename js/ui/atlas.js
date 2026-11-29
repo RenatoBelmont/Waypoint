@@ -53,6 +53,53 @@
   // pacote (giro, escala, opacidade), mas só aparecem na biblioteca do Carimbo, não no pincel.
   var OBJ = (GDC.STAMP_PACK && GDC.STAMP_PACK.items) || [];
   OBJ.forEach(function (o) { PACK_BR[o.id] = o; });
+  // ---------- Biblioteca de estampas (js/stampLibrary.js, assets/estampas) ----------
+  // k = "e:<tema>/<categoria>/<arquivo>". Imagens carregadas sob demanda e decodificadas no carregamento;
+  // na tela cada estampa é desenhada a partir de uma versão reduzida (mipmap, potência de 2 ≥ tamanho
+  // na tela), não da imagem inteira — reduzir 256 px pra 20 px a cada quadro custava e serrilhava.
+  var LIB = GDC.STAMP_LIBRARY || { themes: [] }, LIB_ITEM = {}, LIB_LIST = [];
+  LIB.themes.forEach(function (th) { th.cats.forEach(function (ct) { ct.items.forEach(function (x, i) {
+    var k = 'e:' + th.id + '/' + ct.id + '/' + x[0];
+    LIB_ITEM[k] = { k: k, name: x[1], w: x[2], h: x[3], theme: th, cat: ct, i: i, src: 'assets/estampas/' + th.id + '/' + ct.id + '/' + x[0] + '.webp' };
+    LIB_LIST.push(LIB_ITEM[k]);
+  }); }); });
+  var libImgs = {}, stampVer = 0;
+  function libImage(k) {
+    var d = LIB_ITEM[k]; if (!d) return null;
+    var e = libImgs[k];
+    if (!e) {
+      e = libImgs[k] = { img: new Image(), ok: false, mips: [] };
+      e.img.onload = function () { if (typeof wcWarm === 'function') wcWarm(e.img); e.ok = true; stampVer++; requestDraw(); };
+      e.img.src = d.src;
+    }
+    return e.ok ? e : null;
+  }
+  /** Versão reduzida da imagem com o lado maior ≥ px (por metades sucessivas, nítida e sem serrilhado). */
+  function stampMip(e, img, px) {
+    var big = Math.max(img.width, img.height);
+    if (px * 1.05 >= big / 2) return img; // perto do tamanho original: usa a imagem
+    var lvl = 0, cur = big; while (cur / 2 >= px && lvl < 6) { cur /= 2; lvl++; }
+    var mips = e.mips;
+    for (var j = 1; j <= lvl; j++) if (!mips[j]) { // cada nível sai do anterior (metade), como um mipmap
+      var src = j === 1 ? img : mips[j - 1], cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.width / Math.pow(2, j))); cv.height = Math.max(1, Math.round(img.height / Math.pow(2, j)));
+      var g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, cv.width, cv.height); mips[j] = cv;
+    }
+    return mips[lvl];
+  }
+  // Índice espacial (RBush, js/vendor) dos carimbos do mapa: recorte do que está na tela e clique/seleção
+  // em área sem percorrer todos. Refeito quando o mapa muda (_sv) ou a lista de carimbos muda de tamanho.
+  var stampTree = { key: '', tree: null };
+  function stampHalf(st) { return STAMP_UNIT * st.s * 1.05; }
+  function stampIndex(map) {
+    if (typeof RBush !== 'function') return null;
+    var key = map.id + '|' + (map._sv || 0) + '|' + map.stamps.length;
+    if (stampTree.key !== key) {
+      var t = new RBush(), items = map.stamps.map(function (st, i) { var r = stampHalf(st); return { minX: st.x - r, minY: st.y - r, maxX: st.x + r, maxY: st.y + r, i: i, st: st }; });
+      t.load(items); stampTree = { key: key, tree: t };
+    }
+    return stampTree.tree;
+  }
   var packImgs = {};
   function packImage(id) {
     var def = PACK_TEX[id] || PACK_BR[id];
@@ -263,8 +310,9 @@
   var root, atlas, onChange, projectType;
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
-  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', rangeKind: 'range', rangeDensity: 1, regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
+  var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', rangeKind: 'range', rangeDensity: 1, regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, stampFx: false, stampFy: false, stampRandFlip: false, recentLib: [], libTheme: null, recentTex: [], recentDecal: [] };
   var decoLayer = null, decoLayerKey = '', decoPending = false, decoView = null;
+  var stampLayer = null, stampLayerKey = '', stampContent = '', stampView = null;
   var multi = []; // seleção em área: [{ type, id }] de carimbos, rótulos, regiões e caminhos
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
   var draft = null; // { type: 'stroke'|'region'|'path', pts: [] , item }
@@ -1910,7 +1958,15 @@
     if (unit < 0.8) return;
     c.save(); c.translate(p[0], p[1]); c.rotate(st.r * Math.PI / 180);
     if (st.o > 0 && st.o < 1) c.globalAlpha *= st.o;
-    if (PACK_BR[st.k]) {
+    if (st.fx || st.fy) c.scale(st.fx ? -1 : 1, st.fy ? -1 : 1); // espelhar (no eixo da estampa, depois do giro)
+    if (LIB_ITEM[st.k]) {
+      var le = libImage(st.k);
+      if (le) {
+        var li = le.img, lw = li.width, lh = li.height, lsc = unit * 2 / Math.max(lw, lh), dk = Math.hypot(c.getTransform().a, c.getTransform().b) || 1; // dk = px do canvas por px CSS
+        c.drawImage(stampMip(le, li, unit * 2 * dk), -lw * lsc / 2, -lh * lsc / 2, lw * lsc, lh * lsc);
+      }
+      else { c.strokeStyle = 'rgba(0,0,0,.25)'; c.setLineDash([3, 3]); c.strokeRect(-unit * .6, -unit * .6, unit * 1.2, unit * 1.2); }
+    } else if (PACK_BR[st.k]) {
       var pimg = packImage(st.k);
       if (pimg) { var pw = pimg.width, ph = pimg.height, psc = unit * 2 / Math.max(pw, ph); c.drawImage(pimg, -pw * psc / 2, -ph * psc / 2, pw * psc, ph * psc); }
     } else if (st.k === 'image' && st.imageId) {
@@ -1950,14 +2006,25 @@
     var text = st.upper ? l.text.toUpperCase() : l.text;
     return { st: st, text: text, px: st.px * l.size };
   }
+  var labelWidths = {}, labelWidthsN = 0;
   function drawLabel(c, l, S, v, selected) {
     var m = labelMetrics(l), fs = m.px * v.z;
     if (fs < 3) return;
     var p = toScreen(l.x, l.y, v);
+    // fora da tela (com folga do tamanho do texto): não desenha
+    var cw = c.canvas.width / (c.getTransform().a || 1), chh = c.canvas.height / (c.getTransform().d || 1), ext = fs * (m.text.length * .7 + 2);
+    if (!selected && (p[0] < -ext || p[1] < -ext || p[0] > cw + ext || p[1] > chh + ext)) return;
     c.save(); c.translate(p[0], p[1]); c.rotate(l.r * Math.PI / 180);
     c.font = m.st.weight + ' ' + fs + 'px ' + m.st.font; c.textBaseline = 'middle';
     var spacing = m.st.spacing * fs;
-    var widths = m.text.split('').map(function (ch) { return c.measureText(ch).width + spacing; });
+    // larguras das letras medidas uma vez por texto/fonte (a 100 px) e escaladas — antes media cada letra a cada quadro
+    var wk = m.st.weight + '|' + m.st.font + '|' + m.text, base = labelWidths[wk];
+    if (!base) {
+      c.font = m.st.weight + ' 100px ' + m.st.font; base = labelWidths[wk] = m.text.split('').map(function (ch) { return c.measureText(ch).width; });
+      c.font = m.st.weight + ' ' + fs + 'px ' + m.st.font;
+      if (++labelWidthsN > 400) { labelWidths = {}; labelWidthsN = 0; }
+    }
+    var widths = base.map(function (w) { return w * fs / 100 + spacing; });
     var total = widths.reduce(function (a, b) { return a + b; }, 0) - spacing;
     c.lineJoin = 'round'; c.lineWidth = Math.max(2, fs * 0.22); c.strokeStyle = S.fill; c.fillStyle = l.c || S.ink;
     var drawChars = function (place) {
@@ -2245,7 +2312,8 @@
     var S = STYLES[map.style] || STYLES.wasteland;
     var L = map.layers;
     var vis = function (id) { return !L[id] || L[id].visible; };
-    drawBackground(c, map, S, v, W, H);
+    if (opts.onlyStamps) { vis = function (id) { return id === 'stamps' && (!L[id] || L[id].visible); }; } // camada de carimbos da tela
+    else drawBackground(c, map, S, v, W, H);
     if (map.kind === 'radial' && vis('structure')) drawRadial(c, map, S, v, opts.selSector);
     if (vis('terrain')) {
       if (opts.terrain && opts.terrainXform) { var tx = opts.terrainXform; c.drawImage(opts.terrain, tx.dx, tx.dy, W * tx.s, H * tx.s); }
@@ -2264,7 +2332,21 @@
     var T1 = c.getTransform(); c.save(); c.translate(-v.x * v.z, -v.y * v.z); c.scale(v.z, v.z); clipPaper(c, map); c.setTransform(T1);
     if (vis('regions')) drawRegions(c, map, S, v, sel.type === 'region' ? sel.id : null);
     if (vis('paths')) drawPaths(c, map, S, v, sel.type === 'path' ? sel.id : null);
-    if (vis('stamps')) map.stamps.forEach(function (st) { drawStamp(c, st, S, v, sel.type === 'stamp' && sel.id === st.id); });
+    if (vis('stamps') && opts.stamps) {
+      // tela: camada pronta (refeita com a vista parada; deslocada/escalada no arrasto e no zoom) + o selecionado por cima
+      var sx = opts.stamps.xf; if (sx) c.drawImage(opts.stamps.cv, sx.dx, sx.dy, W * sx.s, H * sx.s); else c.drawImage(opts.stamps.cv, 0, 0, W, H);
+      if (sel.type === 'stamp') { var ss0 = findItem(map, sel); if (ss0) drawStamp(c, ss0, S, v, true); }
+    } else if (vis('stamps')) {
+      // só os carimbos na tela (com folga), na ordem em que foram postos
+      var tree = stampIndex(map), list = map.stamps;
+      if (tree && map.stamps.length > 40) {
+        var mg = 60 / v.z, hits = tree.search({ minX: v.x - mg, minY: v.y - mg, maxX: v.x + W / v.z + mg, maxY: v.y + H / v.z + mg });
+        hits.sort(function (a, b) { return a.i - b.i; }); list = hits.map(function (h) { return h.st; });
+        if (sel.type === 'stamp' && !hits.some(function (h) { return h.st.id === sel.id; })) { var ss = findItem(map, sel); if (ss) list.push(ss); }
+      }
+      list.forEach(function (st) { if (opts.skipStamp !== st.id) drawStamp(c, st, S, v, sel.type === 'stamp' && sel.id === st.id); });
+      if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.stampsDrawn = list.length; // medição (testes)
+    }
     if (vis('regions')) drawRegionNames(c, map, S, v);
     c.restore();
     if (vis('decor')) { if (map.kind === 'hex') drawHexEdgeLabels(c, map, S, v); else drawGrid(c, map, S, v, W, H); }
@@ -2338,6 +2420,25 @@
       decoPending = drawMeadowDeco(dc, map, view, W, H, 8); decoLayerKey = dKey; decoView = { x: view.x, y: view.y, z: view.z };
       if (decoPending) requestDraw();
     } else if (decoView && (decoView.x !== view.x || decoView.y !== view.y || decoView.z !== view.z)) decoXf = { dx: (decoView.x - view.x) * view.z, dy: (decoView.y - view.y) * view.z, s: view.z / decoView.z };
+    // camada dos carimbos: com muitos carimbos, desenhar um por um a cada quadro de arrasto/zoom pesava.
+    // Refeita com a vista parada quando o conteúdo muda; enquanto a vista se move, acompanha como o terreno.
+    // Arrastando/girando um carimbo (o mapa muda sem _sv), desenha direto.
+    var stampOpt = null, editing = drag && /^(move|mmove|rotate|scale)$/.test(drag.type) || (draft && draft.type === 'scatter');
+    if (map.stamps.length > 60 && !editing && (map.layers.stamps || { visible: true }).visible !== false) {
+      if (!stampLayer) stampLayer = document.createElement('canvas');
+      if (stampLayer.width !== canvas.width || stampLayer.height !== canvas.height) { stampLayer.width = canvas.width; stampLayer.height = canvas.height; stampLayerKey = ''; }
+      var selSid = selected && selected.type === 'stamp' ? selected.id : '', cKey = map.id + '|' + (map._sv || 0) + '|' + map.stamps.length + '|' + stampVer + '|' + selSid + '|' + map.style;
+      if (!xform && (stampLayerKey !== terrainKey + '|' + cKey)) {
+        var sc2 = stampLayer.getContext('2d'); sc2.setTransform(1, 0, 0, 1, 0, 0); sc2.clearRect(0, 0, stampLayer.width, stampLayer.height); sc2.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var S2 = STYLES[map.style] || STYLES.wasteland;
+        drawScene(sc2, map, view, W, H, { onlyStamps: true, skipStamp: selSid });
+        stampLayerKey = terrainKey + '|' + cKey; stampContent = cKey; stampView = { x: view.x, y: view.y, z: view.z };
+      }
+      if (stampView && stampContent === cKey) {
+        var sxf = (stampView.x !== view.x || stampView.y !== view.y || stampView.z !== view.z) ? { dx: (stampView.x - view.x) * view.z, dy: (stampView.y - view.y) * view.z, s: view.z / stampView.z } : null;
+        stampOpt = { cv: stampLayer, xf: sxf };
+      }
+    }
     var terrainImg = terrainCache;
     if (draft && draft.type === 'stroke' && draft.live && liveLayer) {
       // compõe cache + traço ao vivo numa cópia (o cache continua limpo pro redesenho final)
@@ -2351,7 +2452,7 @@
       lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over';
       terrainImg = liveComp;
     }
-    drawScene(ctx, map, view, W, H, { terrain: terrainImg, terrainXform: xform, deco: { cv: decoLayer, xf: decoXf }, selected: selected, selSector: selected && selected.type === 'sector' ? selected : null });
+    drawScene(ctx, map, view, W, H, { terrain: terrainImg, terrainXform: xform, deco: { cv: decoLayer, xf: decoXf }, stamps: stampOpt, selected: selected, selSector: selected && selected.type === 'sector' ? selected : null });
     drawMulti(ctx, map);
     drawDraft(map);
   }
@@ -2419,7 +2520,16 @@
     map._sv = (map._sv || 0) + 1;
     changed(opts);
   }
+  /** Teto de memória do desfazer: cada passo guarda o mapa inteiro em JSON; com muitos traços longos,
+   *  60 passos chegavam a centenas de MB (o Safari do iPad fecha a aba). Mantém até ~48 MB por mapa. */
+  function trimHist(map) {
+    var h = hist(map), tot = 0, i;
+    for (i = 0; i < h.u.length; i++) tot += h.u[i].length;
+    for (i = 0; i < h.r.length; i++) tot += h.r[i].length;
+    while (tot > 24e6 && h.u.length > 3) tot -= h.u.shift().length; // ~2 bytes por caractere
+  }
   function changed(opts) {
+    var hm = activeMap(); if (hm) trimHist(hm);
     if (onChange) onChange();
     if (!(opts && opts.noPanel)) refreshPanel();
     requestDraw();
@@ -2462,9 +2572,9 @@
       var l = map.labels[i], m = labelMetrics(l), w = m.text.length * m.px * 0.6;
       if (Math.abs(x - l.x) < w / 2 + tol && Math.abs(y - l.y) < m.px * 0.7 + tol) return { type: 'label', id: l.id };
     }
-    if (L('stamps')) for (i = map.stamps.length - 1; i >= 0; i--) {
-      var st = map.stamps[i];
-      if (Math.hypot(x - st.x, y - st.y) < STAMP_UNIT * st.s * 1.05 + tol) return { type: 'stamp', id: st.id };
+    if (L('stamps')) {
+      var tr = map.stamps.length > 40 && stampIndex(map), cand = tr ? tr.search({ minX: x - tol, minY: y - tol, maxX: x + tol, maxY: y + tol }).sort(function (a, b) { return b.i - a.i; }).map(function (h) { return h.st; }) : map.stamps.slice().reverse();
+      for (i = 0; i < cand.length; i++) { var st = cand[i]; if (Math.hypot(x - st.x, y - st.y) < STAMP_UNIT * st.s * 1.05 + tol) return { type: 'stamp', id: st.id }; }
     }
     if (L('paths')) for (i = map.paths.length - 1; i >= 0; i--) {
       var pa = map.paths[i];
@@ -2508,6 +2618,14 @@
     var b = null;
     multi.forEach(function (m) { var it = findItem(map, m); if (!it) return; var q = itemBox(m.type, it); b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] : q; });
     return b;
+  }
+  /** Espelha o carimbo selecionado ou os carimbos da seleção em área (f = 'fx' | 'fy'). */
+  function flipSelection(f) {
+    var ids = {};
+    if (multi.length) multi.forEach(function (m) { if (m.type === 'stamp') ids[m.id] = 1; });
+    else if (selected && selected.type === 'stamp') ids[selected.id] = 1;
+    if (!Object.keys(ids).length) return;
+    mutate(function (m) { m.stamps.forEach(function (st) { if (ids[st.id]) { if (st[f]) delete st[f]; else st[f] = 1; } }); });
   }
   function deleteMulti() {
     if (!multi.length) return;
@@ -2613,6 +2731,8 @@
         var jitter = ui.scatter ? (0.75 + Math.random() * 0.5) : 1;
         var sp = { id: mid('sp'), k: ui.stamp, x: Math.round(x), y: Math.round(y), s: Math.round(ui.stampScale * jitter * 100) / 100, r: ui.stampRandRot ? Math.round(Math.random() * 360 - 180) : (ui.scatter ? ui.stampRot + Math.round((Math.random() - .5) * 16) : ui.stampRot), c: null, imageId: ui.stamp === 'image' ? ui.stampImage : null };
         if (ui.stampOpacity < 1) sp.o = ui.stampOpacity;
+        var fx = ui.stampRandFlip ? Math.random() < .5 : ui.stampFx;
+        if (fx) sp.fx = 1; if (ui.stampFy) sp.fy = 1;
         return sp;
       };
       if (ui.stamp === 'image' && !ui.stampImage) { flash('Envie uma imagem PNG primeiro (botão "Imagem" nas opções do carimbo).'); return; }
@@ -2960,6 +3080,7 @@
     if (e.key === 'Escape') { if (draft && (draft.type === 'region' || draft.type === 'path')) { draft = null; requestDraw(); e.preventDefault(); return; } if (selected || multi.length) { selected = null; multi = []; refreshPanel(); requestDraw(); e.preventDefault(); } return; }
     if (e.key === 'Enter') { finishDraft(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { if (selected || multi.length) { e.preventDefault(); deleteSelected(); } return; }
+    if ((e.key === 'f' || e.key === 'F') && ((selected && selected.type === 'stamp') || multi.length)) { e.preventDefault(); flipSelection(e.shiftKey ? 'fy' : 'fx'); return; }
     if (selected && selected.type === 'stamp' && (e.key === '[' || e.key === ']')) {
       var stepR = (e.key === '[' ? -1 : 1) * 15, sid0 = selected.id;
       mutate(function (m) { var x = findItem(m, { type: 'stamp', id: sid0 }); if (x) x.r = Math.round((((x.r || 0) + stepR + 540) % 360) - 180); });
@@ -3007,6 +3128,61 @@
   function pickerOutside(e) { if (pickerEl && !pickerEl.contains(e.target)) closePicker(); }
   function pickerKey(e) { if (e.key === 'Escape' && pickerEl) { e.preventDefault(); e.stopPropagation(); closePicker(); } }
   function remember(list, id) { var i = list.indexOf(id); if (i !== -1) list.splice(i, 1); list.unshift(id); if (list.length > 8) list.length = 8; }
+  /** Biblioteca de estampas: abas por tema (+ Recentes), categorias com miniaturas vindas de uma folha
+   *  por categoria (uma requisição por categoria, não por imagem) e busca aproximada (Fuse.js) por nome,
+   *  tema, categoria e nome original do arquivo, sem acento. */
+  var libFuse = null;
+  function libNorm(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  function libThumb(d, size) {
+    var cell = 72, k = size / cell, i = d.i, n = d.cat.items.length, rows = Math.ceil(n / 6);
+    return 'background-image:url(assets/estampas/' + d.theme.id + '/' + d.cat.id + '/_miniaturas.webp);background-size:' + (6 * size) + 'px ' + (rows * size) + 'px;background-position:-' + ((i % 6) * size) + 'px -' + (Math.floor(i / 6) * size) + 'px';
+  }
+  function openLibPicker(anchor) {
+    closePicker();
+    if (!LIB_LIST.length) { flash('Biblioteca de estampas não carregada.'); return; }
+    var theme = ui.libTheme || (ui.recentLib.length ? '_rec' : LIB.themes[0].id), q = '';
+    pickerEl = document.createElement('div');
+    pickerEl.className = 'at-picker at-lib';
+    pickerEl.innerHTML = '<div class="at-picker-head"><strong>Biblioteca de estampas</strong><input type="search" class="input-field py-1 text-xs" placeholder="Buscar (ex.: navio, castelo)…" data-lib-q /></div>' +
+      '<div class="at-lib-tabs" role="tablist">' + (ui.recentLib.length ? '<button type="button" data-lib-theme="_rec">Recentes</button>' : '') +
+      LIB.themes.map(function (th) { return '<button type="button" data-lib-theme="' + th.id + '">' + escapeHtml(th.name) + '</button>'; }).join('') + '</div><div class="at-picker-body" data-lib-body></div>';
+    document.body.appendChild(pickerEl);
+    var body = pickerEl.querySelector('[data-lib-body]');
+    function cell(d) { return '<button type="button" class="at-picker-item at-picker-alpha at-lib-item' + (d.k === ui.stamp ? ' at-picker-on' : '') + '" data-pk="' + d.k + '" title="' + escapeHtml(d.name + ' · ' + d.theme.name + ' › ' + d.cat.name) + '"><span style="' + libThumb(d, 56) + '"></span><em>' + escapeHtml(d.name) + '</em></button>'; }
+    function grid(list) { return '<div class="at-picker-grid at-lib-grid">' + list.map(cell).join('') + '</div>'; }
+    function render() {
+      pickerEl.querySelectorAll('[data-lib-theme]').forEach(function (b) { b.classList.toggle('at-lib-tab-on', !q && b.getAttribute('data-lib-theme') === theme); });
+      var html;
+      if (q) {
+        // nome pesa mais; nome original do arquivo (inglês), categoria e tema ajudam a achar
+        if (!libFuse && typeof Fuse === 'function') libFuse = new Fuse(LIB_LIST.map(function (d) { return { k: d.k, n: libNorm(d.name), f: d.k.split('/').pop().replace(/_/g, ' '), c: libNorm(d.cat.name + ' ' + d.theme.name) }; }), { keys: [{ name: 'n', weight: 4 }, { name: 'f', weight: 2 }, { name: 'c', weight: 1 }], threshold: .34, ignoreLocation: true });
+        var res = libFuse ? libFuse.search(libNorm(q), { limit: 120 }).map(function (r) { return LIB_ITEM[r.item.k]; }) : LIB_LIST.filter(function (d) { return libNorm(d.name).indexOf(libNorm(q)) !== -1; });
+        html = res.length ? '<p class="at-picker-cat">' + res.length + ' resultado' + (res.length === 1 ? '' : 's') + '</p>' + grid(res) : '<p class="text-xs text-muted" style="padding:1rem 0">Nada encontrado.</p>';
+      } else if (theme === '_rec') html = '<p class="at-picker-cat">Usadas recentemente</p>' + grid(ui.recentLib.map(function (k) { return LIB_ITEM[k]; }).filter(Boolean));
+      else {
+        var th = LIB.themes.filter(function (x) { return x.id === theme; })[0] || LIB.themes[0];
+        html = th.cats.map(function (ct) { return '<p class="at-picker-cat">' + escapeHtml(ct.name) + '</p>' + grid(ct.items.map(function (x) { return LIB_ITEM['e:' + th.id + '/' + ct.id + '/' + x[0]]; })); }).join('');
+      }
+      body.innerHTML = html; body.scrollTop = 0;
+    }
+    render();
+    var r = anchor.getBoundingClientRect(), W = Math.min(560, window.innerWidth - 16);
+    pickerEl.style.width = W + 'px';
+    pickerEl.style.left = Math.max(8, Math.min(r.left, window.innerWidth - W - 8)) + 'px';
+    pickerEl.style.top = Math.min(r.bottom + 6, window.innerHeight - 260) + 'px';
+    pickerEl.style.maxHeight = Math.max(260, window.innerHeight - r.bottom - 20) + 'px';
+    pickerEl.addEventListener('click', function (e) {
+      var tb = e.target.closest('[data-lib-theme]');
+      if (tb) { theme = tb.getAttribute('data-lib-theme'); ui.libTheme = theme === '_rec' ? null : theme; q = ''; pickerEl.querySelector('[data-lib-q]').value = ''; render(); return; }
+      var b = e.target.closest('[data-pk]'); if (!b) return;
+      var id = b.getAttribute('data-pk'); libImage(id);
+      ui.stamp = id; remember(ui.recentLib, id); if (ui.recentLib.length > 8) ui.recentLib.length = 8;
+      if (ui.tool !== 'stamp') setTool('stamp');
+      closePicker(); renderOptbar();
+    });
+    pickerEl.querySelector('[data-lib-q]').addEventListener('input', function (e) { q = e.target.value.trim(); render(); });
+    setTimeout(function () { var qi = pickerEl && pickerEl.querySelector('[data-lib-q]'); if (qi && !('ontouchstart' in window)) qi.focus(); document.addEventListener('mousedown', pickerOutside, true); document.addEventListener('keydown', pickerKey, true); }, 0);
+  }
   function openPackPicker(anchor, mode) {
     closePicker();
     var tex = mode === 'pick-tex', items = tex ? PACK.textures : mode === 'pick-stamp' ? OBJ.concat(PACK.brushes) : PACK.brushes;
@@ -3175,12 +3351,16 @@
         return '<button type="button" class="at-stamp' + (ui.stamp === k ? ' at-stamp-on' : '') + '" data-at-stamp="' + k + '" title="' + escapeHtml(STAMPS[k].label) + '"><img src="' + stampIconCache[k] + '" alt="" /></button>';
       }).join('') +
         '<label class="at-stamp at-stamp-upload' + (ui.stamp === 'image' ? ' at-stamp-on' : '') + '" title="Usar uma imagem sua (PNG com fundo transparente)">' + GDC.icon('image', { size: 14 }) + '<input type="file" accept="image/*" class="hidden" data-at-stamp-upload /></label>' +
+        (LIB_ITEM[ui.stamp] ? '<button type="button" class="at-stamp at-stamp-on at-lib-cur" data-at="pick-lib" title="' + escapeHtml(LIB_ITEM[ui.stamp].name) + '"><span style="' + libThumb(LIB_ITEM[ui.stamp], 30) + '"></span></button>' : '') +
+        (LIB_LIST.length ? '<button type="button" class="btn-ghost py-1 text-xs at-lib-btn" data-at="pick-lib" title="Biblioteca de estampas: ' + LIB_LIST.length + ' desenhos em ' + LIB.themes.length + ' temas">' + GDC.icon('layout-grid', { size: 12 }) + 'Biblioteca</button>' : '') +
         (PACK_BR[ui.stamp] ? '<button type="button" class="at-stamp at-stamp-on" data-at="pick-stamp" title="' + escapeHtml(PACK_BR[ui.stamp].name) + '"><img src="' + PACK_BR[ui.stamp].src + '" alt="" /></button>' : '') +
         (PACK.brushes.length ? '<button type="button" class="btn-ghost py-1 text-xs at-lib-btn" data-at="pick-stamp" title="Biblioteca de carimbos: objetos (sci-fi e ruínas), árvores, rochas, cristais...">' + GDC.icon('layout-grid', { size: 12 }) + 'Pacote</button>' : '') + '</div>';
       html += range('stampScale', 0.3, 12, 0.1, ui.stampScale, 'Escala', function (v) { return Number(v).toFixed(1) + '×'; });
+      html += '<span class="at-opt at-flip"><button type="button" class="lp-mini-btn' + (ui.stampFx ? ' at-flip-on' : '') + '" data-at="stamp-fx" title="Espelhar na horizontal" aria-pressed="' + ui.stampFx + '">⇋</button><button type="button" class="lp-mini-btn' + (ui.stampFy ? ' at-flip-on' : '') + '" data-at="stamp-fy" title="Espelhar na vertical" aria-pressed="' + ui.stampFy + '">⇵</button></span>';
       html += moreOpen();
       html += range('stampRot', -180, 180, 15, ui.stampRot, 'Giro', function (v) { return v + '°'; });
       html += '<label class="at-opt" title="Cada carimbo sai com um giro sorteado — bom pra árvores e pedras"><input type="checkbox" data-at-opt="stampRandRot"' + (ui.stampRandRot ? ' checked' : '') + ' /> Giro aleatório</label>';
+      html += '<label class="at-opt" title="Cada carimbo sai espelhado ou não, por sorteio — quebra a repetição de florestas e montanhas"><input type="checkbox" data-at-opt="stampRandFlip"' + (ui.stampRandFlip ? ' checked' : '') + ' /> Espelhar aleatório</label>';
       html += range('stampOpacity', 0.05, 1, 0.05, ui.stampOpacity, 'Opacidade', pct);
       html += '<label class="at-opt"><input type="checkbox" data-at-opt="scatter"' + (ui.scatter ? ' checked' : '') + ' /> Espalhar (arrastar)</label></span>';
     } else if (t === 'text') {
@@ -3235,6 +3415,7 @@
       return '<p class="at-sel-title">' + multi.length + (multi.length === 1 ? ' objeto selecionado' : ' objetos selecionados') + '</p>' +
         '<p class="text-xs text-muted">' + Object.keys(cnt).map(function (k) { return cnt[k] + ' ' + NAMES[k][cnt[k] === 1 ? 0 : 1]; }).join(' · ') + '</p>' +
         '<p class="text-xs text-muted">Arraste dentro da seleção pra mover todos · Delete apaga · Esc limpa.</p>' +
+        (cnt.stamp ? '<div class="flex gap-2 flex-wrap"><button type="button" class="btn-ghost py-1 text-xs" data-at="flip-x" title="Espelhar os carimbos na horizontal">⇋ Espelhar</button><button type="button" class="btn-ghost py-1 text-xs" data-at="multi-scale-dn" title="Diminuir os carimbos 10%">−10%</button><button type="button" class="btn-ghost py-1 text-xs" data-at="multi-scale-up" title="Aumentar os carimbos 10%">+10%</button></div>' : '') +
         '<button type="button" class="btn-ghost py-1 text-xs text-rose-500" data-at="delete-sel">' + GDC.icon('trash-2', { size: 12 }) + 'Apagar ' + multi.length + '</button>';
     }
     if (!selected) return '<p class="text-xs text-muted">Nada selecionado. Use a seta (V) e clique em algo no mapa.</p>';
@@ -3243,9 +3424,10 @@
     var num = function (f, val, min, max, step) { return '<input type="range" data-asel="' + f + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" />'; };
     var del = '<button type="button" class="btn-ghost py-1 text-xs text-rose-500" data-at="delete-sel">' + GDC.icon('trash-2', { size: 12 }) + 'Remover</button>';
     if (selected.type === 'stamp' && it) {
-      var isPack = !!PACK_BR[it.k], plain = it.k !== 'image' && !isPack;
-      rows = (isPack ? '<p class="text-xs text-muted">' + escapeHtml(PACK_BR[it.k].name) + ' · ' + escapeHtml(PACK_BR[it.k].cat) + '</p>' : '') + (plain ? row('Tipo', '<select class="input-field py-1 text-xs" data-asel="k">' + STAMP_ORDER.map(function (k) { return '<option value="' + k + '"' + (k === it.k ? ' selected' : '') + '>' + STAMPS[k].label + '</option>'; }).join('') + '</select>') : '') +
+      var isPack = !!PACK_BR[it.k], isLib = !!LIB_ITEM[it.k], plain = it.k !== 'image' && !isPack && !isLib;
+      rows = (isLib ? '<p class="text-xs text-muted">' + escapeHtml(LIB_ITEM[it.k].name) + ' · ' + escapeHtml(LIB_ITEM[it.k].theme.name + ' › ' + LIB_ITEM[it.k].cat.name) + '</p>' : '') + (isPack ? '<p class="text-xs text-muted">' + escapeHtml(PACK_BR[it.k].name) + ' · ' + escapeHtml(PACK_BR[it.k].cat) + '</p>' : '') + (plain ? row('Tipo', '<select class="input-field py-1 text-xs" data-asel="k">' + STAMP_ORDER.map(function (k) { return '<option value="' + k + '"' + (k === it.k ? ' selected' : '') + '>' + STAMPS[k].label + '</option>'; }).join('') + '</select>') : '') +
         row('Escala', num('s', it.s, 0.3, 12, 0.1)) + row('Rotação', num('r', it.r, -180, 180, 1)) +
+        row('Espelhar', '<span class="at-flip"><button type="button" class="lp-mini-btn' + (it.fx ? ' at-flip-on' : '') + '" data-at="flip-x" title="Espelhar na horizontal (F)">⇋</button><button type="button" class="lp-mini-btn' + (it.fy ? ' at-flip-on' : '') + '" data-at="flip-y" title="Espelhar na vertical (Shift+F)">⇵</button></span>') +
         row('Opacidade', num('o', it.o > 0 ? it.o : 1, 0.05, 1, 0.05)) +
         (plain ? row('Cor', '<input type="color" class="gdd-layout-color" data-asel="c" value="' + (it.c || (STYLES[map.style] || STYLES.wasteland).fill) + '" /><button type="button" class="lp-mini-btn" data-at="color-reset" title="Cor padrão do estilo">' + GDC.icon('rotate-ccw', { size: 12 }) + '</button>') : '') +
         '<div class="flex gap-2"><button type="button" class="btn-ghost py-1 text-xs" data-at="dup-sel">' + GDC.icon('copy', { size: 12 }) + 'Duplicar</button>' + del + '</div>';
@@ -3639,6 +3821,13 @@
       if (t.hasAttribute('data-at-layer-lock') && map) { var ll = t.getAttribute('data-at-layer-lock'); mutate(function (m) { m.layers[ll].locked = !m.layers[ll].locked; }); return; }
       var a = t.getAttribute('data-at');
       if (a === 'pick-tex' || a === 'pick-decal' || a === 'pick-stamp') { openPackPicker(t, a); return; }
+      if (a === 'pick-lib') { openLibPicker(t); return; }
+      if ((a === 'multi-scale-up' || a === 'multi-scale-dn') && map && multi.length) {
+        var f = a === 'multi-scale-up' ? 1.1 : 1 / 1.1, ids = {}; multi.forEach(function (m) { if (m.type === 'stamp') ids[m.id] = 1; });
+        mutate(function (m) { m.stamps.forEach(function (st) { if (ids[st.id]) st.s = Math.max(0.1, Math.min(50, Math.round(st.s * f * 100) / 100)); }); }); return;
+      }
+      if (a === 'stamp-fx' || a === 'stamp-fy') { if (a === 'stamp-fx') ui.stampFx = !ui.stampFx; else ui.stampFy = !ui.stampFy; renderOptbar(); return; }
+      if ((a === 'flip-x' || a === 'flip-y') && map) { flipSelection(a === 'flip-x' ? 'fx' : 'fy'); return; }
       if (a === 'new-hex') { addMap(newHex()); setTool('tile'); return; }
       if (a === 'example-hex') { addMap(buildHexExample()); setTool('select'); return; }
       if (t.hasAttribute('data-at-tile') && map && map.kind === 'hex') { ui.tileId = t.getAttribute('data-at-tile'); if (ui.tool !== 'tile' && ui.tool !== 'fill') setTool('tile'); else renderOptbar(); refreshPanel(); return; }
@@ -3735,7 +3924,7 @@
       if (t.hasAttribute('data-at-exportw')) { ui.exportW = Number(t.value); return; }
       if (t.hasAttribute('data-at-opt')) {
         var o = t.getAttribute('data-at-opt');
-        if (o === 'scatter') ui.scatter = t.checked; else if (o === 'stampRandRot') ui.stampRandRot = t.checked; else if (o === 'labelStyle') ui.labelStyle = t.value; else if (o === 'pathKind') ui.pathKind = t.value;
+        if (o === 'scatter') ui.scatter = t.checked; else if (o === 'stampRandRot') ui.stampRandRot = t.checked; else if (o === 'stampRandFlip') ui.stampRandFlip = t.checked; else if (o === 'labelStyle') ui.labelStyle = t.value; else if (o === 'pathKind') ui.pathKind = t.value;
         return;
       }
       if (t.hasAttribute('data-at-stamp-upload')) {
