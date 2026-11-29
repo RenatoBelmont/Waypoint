@@ -67,7 +67,7 @@
   // Conta as imagens do mapa em andamento (texturas, estampas, cordilheiras, decoração do Campo) e soma
   // o trabalho feito em etapas (camadas da Carta, blocos da decoração). Aparece depois de 150 ms (pra não
   // piscar em carregamento rápido) e some assim que tudo termina.
-  var loadN = 0, loadBusy = false, loadEl = null, loadT = 0;
+  var loadN = 0, loadBusy = false, loadEl = null, loadT = 0, LOAD_ICONS = ['🪄', '🧙', '🐉', '🦄']; // um sorteado a cada carregamento
   function trackImg(img) {
     loadN++; loadingUpdate();
     var done = function () { img.removeEventListener('load', done); img.removeEventListener('error', done); loadN = Math.max(0, loadN - 1); loadingUpdate(); };
@@ -78,7 +78,15 @@
     if (!loadEl || !loadEl.isConnected) loadEl = root && root.querySelector('#at-loading');
     if (!loadEl) return;
     var on = loadN > 0 || loadBusy;
-    if (on && loadEl.hidden && !loadT) loadT = setTimeout(function () { loadT = 0; if (loadN > 0 || loadBusy) { loadEl.hidden = false; } }, 150);
+    if (on && loadEl.hidden && !loadT) loadT = setTimeout(function () {
+      loadT = 0;
+      if (loadN > 0 || loadBusy) {
+        var ic = loadEl.querySelector('.at-loading-spin'), pick = LOAD_ICONS[Math.floor(Math.random() * LOAD_ICONS.length)];
+        if (ic && LOAD_ICONS.length > 1) while (pick === ic.textContent) pick = LOAD_ICONS[Math.floor(Math.random() * LOAD_ICONS.length)]; // não repete o anterior
+        if (ic) ic.textContent = pick;
+        loadEl.hidden = false;
+      }
+    }, 150);
     if (!on) { clearTimeout(loadT); loadT = 0; loadEl.hidden = true; }
     loadEl.setAttribute('data-n', loadN);
   }
@@ -3347,7 +3355,7 @@
       '      <div class="lp-optbar" id="at-optbar"></div>' +
       '      <div class="lp-canvas-wrap" id="at-canvas-wrap">' +
       '        <canvas id="at-canvas"></canvas>' +
-      '        <div class="at-loading" id="at-loading" role="status" aria-live="polite" hidden><span class="at-loading-spin" aria-hidden="true"></span><span>Carregando…</span></div>' +
+      '        <div class="at-loading" id="at-loading" role="status" aria-live="polite" hidden><span class="at-loading-spin" aria-hidden="true">🪄</span><span>Carregando…</span></div>' +
       '        <input type="text" class="lp-text-input" id="at-text-input" maxlength="120" style="display:none" />' +
       '        <div class="lp-empty" id="at-empty" style="display:none"><div class="lp-empty-card">' +
       '          <p class="font-semibold text-primary text-sm">Nenhum mapa de mundo ainda</p>' +
