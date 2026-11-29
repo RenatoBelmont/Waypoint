@@ -3490,7 +3490,7 @@
     stageEl.addEventListener('wpfullscreenchange', function () { renderTopbar(); setTimeout(resizeCanvas, 0); });
 
     root.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-at-pathkind], [data-at-setkind], [data-at], [data-at-tool], [data-at-terrain], [data-at-decal], [data-at-stamp], [data-at-open], [data-at-dup], [data-at-del], [data-at-layer-vis], [data-at-layer-lock], [data-at-tile], [data-at-tile-del]');
+      var t = e.target.closest('[data-at-pathkind], [data-at-rangekind], [data-at-setkind], [data-at], [data-at-tool], [data-at-terrain], [data-at-decal], [data-at-stamp], [data-at-open], [data-at-dup], [data-at-del], [data-at-layer-vis], [data-at-layer-lock], [data-at-tile], [data-at-tile-del]');
       if (!t || !root.contains(t)) return;
       var map = activeMap();
       if (t.hasAttribute('data-at-tool')) { setTool(t.getAttribute('data-at-tool')); return; }
