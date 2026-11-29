@@ -1953,9 +1953,10 @@
     return imgCache[id];
   }
 
-  function drawStamp(c, st, S, v, selected) {
+  function drawStamp(c, st, S, v, selected, handlesOnly) {
     var p = toScreen(st.x, st.y, v), unit = STAMP_UNIT * st.s * v.z;
     if (unit < 0.8) return;
+    if (!handlesOnly) {
     c.save(); c.translate(p[0], p[1]); c.rotate(st.r * Math.PI / 180);
     if (st.o > 0 && st.o < 1) c.globalAlpha *= st.o;
     if (st.fx || st.fy) c.scale(st.fx ? -1 : 1, st.fy ? -1 : 1); // espelhar (no eixo da estampa, depois do giro)
@@ -1983,6 +1984,7 @@
       def.draw(c, S.ink, st.c || S.fill);
     }
     c.restore();
+    }
     if (selected) {
       // moldura gira junto + alças (mesmo padrão do Designer de Cartas): ● em cima gira (Shift = 15°),
       // ■ no canto escala
@@ -2363,7 +2365,7 @@
     if (vis('stamps') && opts.stamps) {
       // tela: camada pronta (refeita com a vista parada; deslocada/escalada no arrasto e no zoom) + o selecionado por cima
       var sx = opts.stamps.xf; if (sx) c.drawImage(opts.stamps.cv, sx.dx, sx.dy, W * sx.s, H * sx.s); else c.drawImage(opts.stamps.cv, 0, 0, W, H);
-      if (sel.type === 'stamp') { var ss0 = findItem(map, sel); if (ss0) drawStamp(c, ss0, S, v, true); }
+      if (sel.type === 'stamp') { var ss0 = findItem(map, sel); if (ss0) drawStamp(c, ss0, S, v, true, true); } // só a moldura e as alças: a ordem das camadas continua valendo
     } else if (vis('stamps')) {
       // só os carimbos na tela (com folga), na ordem em que foram postos
       var tree = stampIndex(map), list = map.stamps;
@@ -2476,11 +2478,11 @@
     if (map.stamps.length > 60 && !editing && (map.layers.stamps || { visible: true }).visible !== false) {
       if (!stampLayer) stampLayer = document.createElement('canvas');
       if (stampLayer.width !== canvas.width || stampLayer.height !== canvas.height) { stampLayer.width = canvas.width; stampLayer.height = canvas.height; stampLayerKey = ''; }
-      var selSid = selected && selected.type === 'stamp' ? selected.id : '', cKey = map.id + '|' + (map._sv || 0) + '|' + map.stamps.length + '|' + stampVer + '|' + selSid + '|' + map.style;
+      var selSid = selected && selected.type === 'stamp' ? selected.id : '', cKey = map.id + '|' + (map._sv || 0) + '|' + map.stamps.length + '|' + stampVer + '|' + map.style;
       if (!xform && (stampLayerKey !== terrainKey + '|' + cKey)) {
         var sc2 = stampLayer.getContext('2d'); sc2.setTransform(1, 0, 0, 1, 0, 0); sc2.clearRect(0, 0, stampLayer.width, stampLayer.height); sc2.setTransform(dpr, 0, 0, dpr, 0, 0);
         var S2 = STYLES[map.style] || STYLES.wasteland;
-        drawScene(sc2, map, view, W, H, { onlyStamps: true, skipStamp: selSid });
+        drawScene(sc2, map, view, W, H, { onlyStamps: true });
         stampLayerKey = terrainKey + '|' + cKey; stampContent = cKey; stampView = { x: view.x, y: view.y, z: view.z };
       }
       if (stampView && stampContent === cKey) {
@@ -2668,6 +2670,27 @@
     multi.forEach(function (m) { var it = findItem(map, m); if (!it) return; var q = itemBox(m.type, it); b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] : q; });
     return b;
   }
+  /** Ordem das estampas (camadas): a lista map.stamps é a ordem de desenho (o último fica por cima).
+   *  how: 'front' | 'up' | 'down' | 'back'; vale pro carimbo selecionado ou pros da seleção em área
+   *  (que mantêm a ordem entre si). */
+  function orderStamps(how) {
+    var ids = {};
+    if (multi.length) multi.forEach(function (m) { if (m.type === 'stamp') ids[m.id] = 1; });
+    else if (selected && selected.type === 'stamp') ids[selected.id] = 1;
+    if (!Object.keys(ids).length) return;
+    mutate(function (m) {
+      var a = m.stamps, i;
+      if (how === 'front' || how === 'back') {
+        var picked = a.filter(function (st) { return ids[st.id]; }), rest = a.filter(function (st) { return !ids[st.id]; });
+        m.stamps = how === 'front' ? rest.concat(picked) : picked.concat(rest);
+      } else if (how === 'up') { for (i = a.length - 2; i >= 0; i--) if (ids[a[i].id] && !ids[a[i + 1].id]) { var t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; } }
+      else { for (i = 1; i < a.length; i++) if (ids[a[i].id] && !ids[a[i - 1].id]) { var t2 = a[i]; a[i] = a[i - 1]; a[i - 1] = t2; } }
+    });
+  }
+  function orderButtons() {
+    var b = function (how, ic, tip) { return '<button type="button" class="lp-mini-btn" data-at="order-' + how + '" title="' + tip + '">' + ic + '</button>'; };
+    return '<span class="at-flip at-order">' + b('back', '⤓', 'Enviar para trás de todas (Ctrl+Shift+[)') + b('down', '↓', 'Uma camada para trás (Ctrl+[)') + b('up', '↑', 'Uma camada para frente (Ctrl+])') + b('front', '⤒', 'Trazer para a frente de todas (Ctrl+Shift+])') + '</span>';
+  }
   /** Espelha o carimbo selecionado ou os carimbos da seleção em área (f = 'fx' | 'fy'). */
   function flipSelection(f) {
     var ids = {};
@@ -2712,6 +2735,7 @@
     var id = selected.id;
     mutate(function (m) { m[key] = m[key].filter(function (it) { return it.id !== id; }); });
     selected = null; refreshPanel();
+    if (returnTool && ui.tool === 'select') { var rt3 = returnTool; returnTool = null; setTool(rt3); }
   }
 
   // ---------- Entrada ----------
@@ -2795,7 +2819,7 @@
         mutate(function (m) { m.stamps.push(first); });
         // carimbo único: vai pra seta com ele selecionado (alças de tamanho e giro, painel, F espelha);
         // pra carimbar de novo, é só voltar à ferramenta (S). Com "Espalhar", continua no Carimbo.
-        ui.tool = 'select'; renderRail(); renderOptbar(); setCursor();
+        ui.tool = 'select'; renderRail(); renderOptbar(); setCursor(); returnTool = 'stamp';
         selected = { type: 'stamp', id: first.id }; refreshPanel();
       }
       return;
@@ -2833,6 +2857,8 @@
       return;
     }
     var hit = hitTest(map, p.x, p.y);
+    // ajuste do carimbo terminado (clique num espaço vazio): volta pro Carimbo — carimbo › seta › carimbo
+    if (!hit && returnTool && ui.tool === 'select') { var rt = returnTool; returnTool = null; selected = null; setTool(rt); refreshPanel(); return; }
     selected = hit;
     if (hit && hit.type !== 'sector' && hit.type !== 'hex') drag = { type: 'move', sel: hit, sx: p.x, sy: p.y, before: JSON.stringify(map), moved: false };
     refreshPanel(); requestDraw();
@@ -3126,10 +3152,13 @@
     var k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === '[' || e.key === ']' || e.code === 'BracketLeft' || e.code === 'BracketRight') && ((selected && selected.type === 'stamp') || multi.length)) {
+      e.preventDefault(); var fwd = e.key === ']' || e.code === 'BracketRight'; orderStamps(e.shiftKey ? (fwd ? 'front' : 'back') : (fwd ? 'up' : 'down')); return;
+    }
     if ((e.ctrlKey || e.metaKey) && k === 'd' && selected && selected.type === 'stamp') { e.preventDefault(); var db = root.querySelector('[data-at="dup-sel"]'); if (db) db.click(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === ' ') { if (!spaceDown) { spaceDown = true; setCursor(); } e.preventDefault(); return; }
-    if (e.key === 'Escape') { if (draft && (draft.type === 'region' || draft.type === 'path')) { draft = null; requestDraw(); e.preventDefault(); return; } if (selected || multi.length) { selected = null; multi = []; refreshPanel(); requestDraw(); e.preventDefault(); } return; }
+    if (e.key === 'Escape') { if (draft && (draft.type === 'region' || draft.type === 'path')) { draft = null; requestDraw(); e.preventDefault(); return; } if (selected || multi.length) { selected = null; multi = []; refreshPanel(); requestDraw(); e.preventDefault(); } if (returnTool && ui.tool === 'select') { var rt2 = returnTool; returnTool = null; setTool(rt2); } return; }
     if (e.key === 'Enter') { finishDraft(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { if (selected || multi.length) { e.preventDefault(); deleteSelected(); } return; }
     if ((e.key === 'f' || e.key === 'F') && ((selected && selected.type === 'stamp') || multi.length)) { e.preventDefault(); flipSelection(e.shiftKey ? 'fy' : 'fx'); return; }
@@ -3158,7 +3187,9 @@
     var t = currentTool();
     canvas.style.cursor = t === 'pan' ? (drag ? 'grabbing' : 'grab') : (t === 'select' ? 'default' : (t === 'text' ? 'text' : 'crosshair'));
   }
+  var returnTool = null; // ferramenta pra voltar quando o ajuste do carimbo recém-posto termina
   function setTool(name) {
+    returnTool = null; // trocar de ferramenta à mão cancela a volta automática
     if (draft && (draft.type === 'region' || draft.type === 'path')) finishDraft();
     if (name !== 'marquee' && multi.length) { multi = []; refreshPanel(); }
     ui.tool = name; draft = null; renderRail(); renderOptbar(); setCursor(); requestDraw();
@@ -3467,7 +3498,8 @@
       return '<p class="at-sel-title">' + multi.length + (multi.length === 1 ? ' objeto selecionado' : ' objetos selecionados') + '</p>' +
         '<p class="text-xs text-muted">' + Object.keys(cnt).map(function (k) { return cnt[k] + ' ' + NAMES[k][cnt[k] === 1 ? 0 : 1]; }).join(' · ') + '</p>' +
         '<p class="text-xs text-muted">Arraste dentro da seleção pra mover todos · Delete apaga · Esc limpa.</p>' +
-        (cnt.stamp ? '<div class="flex gap-2 flex-wrap"><button type="button" class="btn-ghost py-1 text-xs" data-at="flip-x" title="Espelhar os carimbos na horizontal">⇋ Espelhar</button><button type="button" class="btn-ghost py-1 text-xs" data-at="multi-scale-dn" title="Diminuir os carimbos 10%">−10%</button><button type="button" class="btn-ghost py-1 text-xs" data-at="multi-scale-up" title="Aumentar os carimbos 10%">+10%</button></div>' : '') +
+        (cnt.stamp ? '<div class="flex gap-2 flex-wrap"><button type="button" class="btn-ghost py-1 text-xs" data-at="flip-x" title="Espelhar os carimbos na horizontal">⇋ Espelhar</button><button type="button" class="btn-ghost py-1 text-xs" data-at="multi-scale-dn" title="Diminuir os carimbos 10%">−10%</button><button type="button" class="btn-ghost py-1 text-xs" data-at="multi-scale-up" title="Aumentar os carimbos 10%">+10%</button></div>' +
+          '<label class="at-prop"><span>Camada</span>' + orderButtons() + '</label>' : '') +
         '<button type="button" class="btn-ghost py-1 text-xs text-rose-500" data-at="delete-sel">' + GDC.icon('trash-2', { size: 12 }) + 'Apagar ' + multi.length + '</button>';
     }
     if (!selected) return '<p class="text-xs text-muted">Nada selecionado. Use a seta (V) e clique em algo no mapa.</p>';
@@ -3481,6 +3513,7 @@
         row('Escala', num('s', it.s, 0.3, 12, 0.1)) + row('Rotação', num('r', it.r, -180, 180, 1)) +
         row('Espelhar', '<span class="at-flip"><button type="button" class="lp-mini-btn' + (it.fx ? ' at-flip-on' : '') + '" data-at="flip-x" title="Espelhar na horizontal (F)">⇋</button><button type="button" class="lp-mini-btn' + (it.fy ? ' at-flip-on' : '') + '" data-at="flip-y" title="Espelhar na vertical (Shift+F)">⇵</button></span>') +
         row('Opacidade', num('o', it.o > 0 ? it.o : 1, 0.05, 1, 0.05)) +
+        row('Camada', orderButtons() + '<span class="text-xs text-muted at-order-pos">' + (map.stamps.indexOf(it) + 1) + ' de ' + map.stamps.length + '</span>') +
         (plain ? row('Cor', '<input type="color" class="gdd-layout-color" data-asel="c" value="' + (it.c || (STYLES[map.style] || STYLES.wasteland).fill) + '" /><button type="button" class="lp-mini-btn" data-at="color-reset" title="Cor padrão do estilo">' + GDC.icon('rotate-ccw', { size: 12 }) + '</button>') : '') +
         '<div class="flex gap-2"><button type="button" class="btn-ghost py-1 text-xs" data-at="dup-sel">' + GDC.icon('copy', { size: 12 }) + 'Duplicar</button>' + del + '</div>';
       return '<p class="at-sel-title">Carimbo</p>' + rows;
@@ -3874,6 +3907,7 @@
       var a = t.getAttribute('data-at');
       if (a === 'pick-tex' || a === 'pick-decal' || a === 'pick-stamp') { openPackPicker(t, a); return; }
       if (a === 'pick-lib') { openLibPicker(t); return; }
+      if (/^order-(front|up|down|back)$/.test(a) && map) { orderStamps(a.slice(6)); return; }
       if ((a === 'multi-scale-up' || a === 'multi-scale-dn') && map && multi.length) {
         var f = a === 'multi-scale-up' ? 1.1 : 1 / 1.1, ids = {}; multi.forEach(function (m) { if (m.type === 'stamp') ids[m.id] = 1; });
         mutate(function (m) { m.stamps.forEach(function (st) { if (ids[st.id]) st.s = Math.max(0.1, Math.min(50, Math.round(st.s * f * 100) / 100)); }); }); return;
