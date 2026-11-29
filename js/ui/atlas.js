@@ -338,6 +338,7 @@
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
   var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', rangeKind: 'range', rangeDensity: 1, regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, stampFx: false, stampFy: false, stampRandFlip: false, recentLib: [], libTheme: null, recentTex: [], recentDecal: [] };
+  var firstBuild = null;
   var decoLayer = null, decoLayerKey = '', decoPending = false, decoView = null, decoHas = false;
   var stampLayer = null, stampLayerKey = '', stampContent = '', stampView = null;
   var multi = []; // seleção em área: [{ type, id }] de carimbos, rótulos, regiões e caminhos
@@ -869,21 +870,60 @@
     c.restore();
   }
   var ERASE_DAB = null;
-  function eraseTint(c, s, pts) {
+  function eraseDab() {
     if (!ERASE_DAB) {
       var n = 128, ed = document.createElement('canvas'); ed.width = ed.height = n;
       var ec = ed.getContext('2d'), g = ec.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
       [[0, 1], [0.62, 1], [0.76, 0.7], [0.88, 0.3], [1, 0]].forEach(function (q) { g.addColorStop(q[0], 'rgba(0,0,0,' + q[1] + ')'); });
       ec.fillStyle = g; ec.fillRect(0, 0, n, n); ERASE_DAB = ed;
     }
-    var R = s * 0.74, sp = Math.max(R * 0.3, 0.5); // miolo chapado: espaçamento largo continua liso
-    c.save(); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 0.6;
-    var dab = function (x, y) { c.drawImage(ERASE_DAB, x - R, y - R, R * 2, R * 2); };
-    dab(pts[0], pts[1]);
+    return ERASE_DAB;
+  }
+  /** Discos ao longo do traço, a cada `sp` medido no traço INTEIRO (antes, além do espaçamento, punha um
+   *  disco em cada ponto — com pontos a cada ~4 unidades, ~20× mais discos que o necessário). */
+  function eachDab(pts, sp, fn) {
+    fn(pts[0], pts[1]);
+    var carry = 0;
     for (var i = 2; i < pts.length; i += 2) {
       var x0 = pts[i - 2], y0 = pts[i - 1], dx = pts[i] - x0, dy = pts[i + 1] - y0, len = Math.hypot(dx, dy);
-      for (var t = sp; t <= len; t += sp) dab(x0 + dx * t / len, y0 + dy * t / len);
-      if (len > 0) dab(pts[i], pts[i + 1]);
+      if (!len) continue;
+      var t = sp - carry;
+      for (; t <= len; t += sp) fn(x0 + dx * t / len, y0 + dy * t / len);
+      carry = len - (t - sp);
+    }
+    if (pts.length > 2) fn(pts[pts.length - 2], pts[pts.length - 1]);
+  }
+  // Máscara de apagar de cada traço pronta em baixa resolução (a borda é um degradê largo: 1 px a cada
+  // ~R/12 unidades não perde nada visível) e em cache: refazer as camadas (zoom, desfazer, abrir o mapa)
+  // passa a ser 1 drawImage por traço, não centenas de discos. Mesma conta da versão em discos: cada disco
+  // com alfa 0,6 por cima (source-over) dá 1 − Π(1 − 0,6·a), igual a apagá-los um a um.
+  var eraseMasks = new Map(), eraseBytes = 0;
+  function eraseMask(s, pts) {
+    var R = s * 0.74, key = s + '|' + pts.length + '|' + pts[0] + ',' + pts[1] + '|' + pts[pts.length - 2] + ',' + pts[pts.length - 1], e = eraseMasks.get(key);
+    if (e) { eraseMasks.delete(key); eraseMasks.set(key, e); return e; }
+    var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (var i = 0; i < pts.length; i += 2) { if (pts[i] < x0) x0 = pts[i]; if (pts[i] > x1) x1 = pts[i]; if (pts[i + 1] < y0) y0 = pts[i + 1]; if (pts[i + 1] > y1) y1 = pts[i + 1]; }
+    x0 -= R; y0 -= R; x1 += R; y1 += R;
+    var u = Math.max(1, R / 12), w = Math.max(1, Math.ceil((x1 - x0) / u)), h = Math.max(1, Math.ceil((y1 - y0) / u));
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var g = cv.getContext('2d'), D = eraseDab(), r = R / u;
+    g.globalAlpha = 0.6; g.imageSmoothingQuality = 'medium';
+    eachDab(pts, Math.max(R * 0.3, 0.5), function (x, y) { g.drawImage(D, (x - x0) / u - r, (y - y0) / u - r, r * 2, r * 2); });
+    e = { cv: cv, x: x0, y: y0, w: x1 - x0, h: y1 - y0, bytes: w * h * 4 };
+    eraseMasks.set(key, e); eraseBytes += e.bytes;
+    while (eraseBytes > 24e6 && eraseMasks.size > 1) { var k0 = eraseMasks.keys().next().value; eraseBytes -= eraseMasks.get(k0).bytes; eraseMasks.delete(k0); }
+    return e;
+  }
+  /** Apaga aquarelas sob um traço de Terra/Mar/borracha com borda macia (destination-out). ctx em
+   *  coordenadas do mundo. Traço inteiro: máscara em cache; trecho ao vivo (poucos pontos): discos direto. */
+  function eraseTint(c, s, pts, live) {
+    c.save(); c.globalCompositeOperation = 'destination-out';
+    if (!live && pts.length > 8) {
+      var e = eraseMask(s, pts); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
+      c.drawImage(e.cv, e.x, e.y, e.w, e.h);
+    } else {
+      var R = s * 0.74, D = eraseDab(); c.globalAlpha = 0.6;
+      eachDab(pts, Math.max(R * 0.3, 0.5), function (x, y) { c.drawImage(D, x - R, y - R, R * 2, R * 2); });
     }
     c.restore();
   }
@@ -1447,14 +1487,8 @@
   // grade. Por cima da textura entra uma 2ª cópia girada (~126°) e em outra escala, só onde uma máscara
   // de ruído suave (ladrilho de 256 px, ~2,6 ladrilhos da textura) deixa — as duas cópias se alternam em
   // manchas grandes e a grade some. Um canvas próprio (sem reaproveitar o rascunho com putImageData).
-  var tintScrB = null, wcNoiseCv = null;
-  function scratchB(w, h) {
-    if (!tintScrB) tintScrB = document.createElement('canvas');
-    if (tintScrB.width < w || tintScrB.height < h) { tintScrB.width = Math.max(tintScrB.width, w); tintScrB.height = Math.max(tintScrB.height, h); }
-    var c = tintScrB.getContext('2d');
-    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, w, h);
-    return c;
-  }
+  var wcNoiseCv = null;
+
   function wcNoiseTile() {
     if (wcNoiseCv) return wcNoiseCv;
     var N = 256, R = rng(9173), cv = document.createElement('canvas'); cv.width = cv.height = N;
@@ -1473,36 +1507,47 @@
     }
     x.putImageData(img, 0, 0); wcNoiseCv = cv; return cv;
   }
-  function wcDetile(sc, m, r, tid, img, ts, v) {
-    var b = scratchB(r.w, r.h);
-    b.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
-    var alt = WC_ALT[tid], altB = alt && wcAltImage(alt.b), altC = alt && wcAltImage(alt.c);
-    var pats = b.canvas._pats || (b.canvas._pats = {}); // padrões reaproveitados (criar um por retângulo pesava)
-    var pb = altB ? (pats[alt.b] || (pats[alt.b] = b.createPattern(altB, 'repeat'))) : patternFor(b, tid, 'B'); if (!pb || !pb.setTransform) return;
-    var rb = v.rot + 2.2, sb = v.sc * ts * 1.23, ca = Math.cos(rb) * sb, sa = Math.sin(rb) * sb;
-    pb.setTransform(new DOMMatrix([ca, sa, -sa, ca, v.ox + 417, v.oy + 229]));
-    var X = -(m.e - r.x) / m.a, Y = -(m.f - r.y) / m.d, W = r.w / m.a, H = r.h / m.d;
-    b.fillStyle = pb; b.fillRect(X, Y, W, H);
-    var np = pats.n1 || (pats.n1 = b.createPattern(wcNoiseTile(), 'repeat')), ns = img.width * ts * v.sc * 2.6 / 256;
-    np.setTransform(new DOMMatrix([ns, 0, 0, ns, v.ox * .37, v.oy * .37]));
-    b.globalCompositeOperation = 'destination-in'; b.fillStyle = np; b.fillRect(X, Y, W, H);
-    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over';
-    sc.save(); sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalCompositeOperation = 'source-atop';
-    sc.drawImage(tintScrB, 0, 0, r.w, r.h, 0, 0, r.w, r.h); sc.restore();
-    // variação de tom em manchas bem maiores (~6 ladrilhos): áreas um pouco mais escuras (marrom neutro, serve a qualquer material), como na aquarela
-    b = scratchB(r.w, r.h); b.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y);
-    if (altC) { // Campo: manchas do tom escuro da própria arte
-      var pc = pats[alt.c] || (pats[alt.c] = b.createPattern(altC, 'repeat')), rc = v.rot - 1.1, scc = v.sc * ts * .9;
-      pc.setTransform(new DOMMatrix([Math.cos(rc) * scc, Math.sin(rc) * scc, -Math.sin(rc) * scc, Math.cos(rc) * scc, v.oy + 133, v.ox + 71]));
-      b.globalAlpha = .75; b.fillStyle = pc; b.fillRect(X, Y, W, H); b.globalAlpha = 1;
-    } else { b.fillStyle = 'rgba(48,32,8,.15)'; b.fillRect(X, Y, W, H); }
-    var np2 = pats.n2 || (pats.n2 = b.createPattern(wcNoiseTile(), 'repeat')), ns2 = ns * 2.4;
-    np2.setTransform(new DOMMatrix([0, ns2, -ns2, 0, v.oy * .53 + 97, v.ox * .21]));
-    b.globalCompositeOperation = 'destination-in'; b.fillStyle = np2; b.fillRect(X, Y, W, H);
-    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over';
-    sc.save(); sc.setTransform(1, 0, 0, 1, 0, 0); sc.globalCompositeOperation = 'source-atop';
-    sc.drawImage(tintScrB, 0, 0, r.w, r.h, 0, 0, r.w, r.h); sc.restore();
+  // Ladrilhos já mascarados (uma vez por material): a 2ª cópia da textura com as manchas de ruído
+  // embutidas, e o tom escuro como ruído já colorido. Antes cada traço, a cada refação das camadas, fazia
+  // 6 preenchimentos de área + 2 cópias num rascunho; agora são 2 preenchimentos direto no traço.
+  var detileTiles = {};
+  /** k > 1: a imagem entra k×k vezes reduzida (manchas do ruído a cada k ladrilhos — pros tons lisos do
+   *  Campo, que não têm detalhe a perder); o padrão é desenhado k× maior. */
+  function detileTile(key, img, tint, k) {
+    var t = detileTiles[key]; if (t) return t;
+    k = k || 1;
+    var w = img ? img.width : 256, h = img ? img.height : 256, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var g = cv.getContext('2d');
+    if (img) { for (var iy = 0; iy < k; iy++) for (var ix = 0; ix < k; ix++) g.drawImage(img, ix * w / k, iy * h / k, w / k, h / k); }
+    else { g.fillStyle = tint; g.fillRect(0, 0, w, h); }
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(wcNoiseTile(), 0, 0, w, h); // ruído ladrilhável: o ladrilho continua sem emenda
+    return (detileTiles[key] = cv);
   }
+  function wcDetile(sc, m, r, tid, img, ts, v) {
+    var alt = WC_ALT[tid], altB = alt && wcAltImage(alt.b), altC = alt && wcAltImage(alt.c);
+    var pats = sc.canvas._dpats || (sc.canvas._dpats = {}); // padrões reaproveitados por rascunho
+    var pat = function (key, img2, tint, k) { return pats[key] || (pats[key] = sc.createPattern(detileTile(key, img2, tint, k), 'repeat')); };
+    sc.save(); sc.setTransform(m.a, 0, 0, m.d, m.e - r.x, m.f - r.y); sc.globalCompositeOperation = 'source-atop';
+    var X = -(m.e - r.x) / m.a, Y = -(m.f - r.y) / m.d, W = r.w / m.a, H = r.h / m.d;
+    // 1) 2ª cópia da textura, girada ~126° e em outra escala, só nas manchas do ruído
+    var kb = altB ? 2 : 1, pb = pat(tid + (altB ? ':Balt' : ':B'), altB || img, null, kb); // (os tons do Campo podem chegar depois da textura)
+    var rb = v.rot + 2.2, sb = v.sc * ts * 1.23 * kb, ca = Math.cos(rb) * sb, sa = Math.sin(rb) * sb;
+    pb.setTransform(new DOMMatrix([ca, sa, -sa, ca, v.ox + 417, v.oy + 229]));
+    sc.fillStyle = pb; sc.fillRect(X, Y, W, H);
+    // 2) variação de tom em manchas bem maiores: no Campo, o tom escuro da própria arte; nos outros, marrom neutro 15%
+    var ns2 = img.width * ts * v.sc * 2.6 / 256 * 2.4;
+    if (altC) {
+      var pc = pat(tid + ':C', altC, null, 3), rc = v.rot - 1.1, scc = v.sc * ts * .9 * 3;
+      pc.setTransform(new DOMMatrix([Math.cos(rc) * scc, Math.sin(rc) * scc, -Math.sin(rc) * scc, Math.cos(rc) * scc, v.oy + 133, v.ox + 71]));
+      sc.globalAlpha = .75; sc.fillStyle = pc; sc.fillRect(X, Y, W, H);
+    } else {
+      var pd = pat('dark', null, 'rgba(48,32,8,.15)');
+      pd.setTransform(new DOMMatrix([0, ns2, -ns2, 0, v.oy * .53 + 97, v.ox * .21]));
+      sc.fillStyle = pd; sc.fillRect(X, Y, W, H);
+    }
+    sc.restore();
+  }
+
   /** Máscara moldada (src, origem gx0/gy0 em px da máscara) → textura do material no rascunho.
    *  m = transformação mundo→px do alvo; lim = retângulo do alvo a que se limitar (opcional). */
   function wcPrepare(m, TW, TH, st, src, gx0, gy0, w, h, mpx, lim) {
@@ -2492,6 +2537,14 @@
           renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
           cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
         } else { xform = oldXf; chartBusy = true; requestDraw(); }
+      } else if (chartMode(map) && map.strokes.length > 30) {
+        // 1ª montagem da Carta (abrir o mapa, trocar de mapa): também em etapas — antes era um bloco único
+        // (~1 s num mapa cheio, a aba "parava"); o papel aparece na hora e o terreno entra em seguida
+        if (!firstBuild || firstBuild !== map.id) { firstBuild = map.id; var fc = terrainCache.getContext('2d'); fc.setTransform(1, 0, 0, 1, 0, 0); fc.clearRect(0, 0, terrainCache.width, terrainCache.height); }
+        if (midJobStep(map, view, W, H, terrainCache.width, terrainCache.height, 8)) {
+          renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = ''; firstBuild = null;
+          cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
+        } else { chartBusy = true; requestDraw(); }
       } else {
         renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
         cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
@@ -2939,7 +2992,7 @@
       }
       var z2 = view.z * k, setT = function (cc) { cc.setTransform(z2, 0, 0, z2, -view.x * z2, -view.y * z2); };
       if (st.t === 'land' || cutsLand(st)) {
-        var tl2 = chartMid.tint.getContext('2d'); setT(tl2); eraseTint(tl2, st.s, seg2.p); tl2.setTransform(1, 0, 0, 1, 0, 0);
+        var tl2 = chartMid.tint.getContext('2d'); setT(tl2); eraseTint(tl2, st.s, seg2.p, true); tl2.setTransform(1, 0, 0, 1, 0, 0);
         if (cutsLand(st)) { var oc2 = chartMid.other.getContext('2d'); setT(oc2); paintRaw(oc2, { t: 'erase', s: st.s, p: seg2.p }, z2); oc2.setTransform(1, 0, 0, 1, 0, 0); }
         chartMid.key = midKey(map, view, terrainCache.width, terrainCache.height);
         coastAddSegment(map, seg2);
@@ -3870,7 +3923,7 @@
     finally {
       if (chartMid && chartMid !== keep.mid) { chartMid.tint.width = chartMid.tint.height = 0; chartMid.other.width = chartMid.other.height = 0; }
       [tintTmp, tintScr, opTmp, fillTmp].forEach(function (cv) { if (cv) { cv.width = 0; cv.height = 0; } });
-      chartMid = keep.mid; midSpare = keep.spare; midJob = keep.job; tintTmp = null; tintScr = null; tintScrB = null; opTmp = null; fillTmp = null;
+      chartMid = keep.mid; midSpare = keep.spare; midJob = keep.job; tintTmp = null; tintScr = null; opTmp = null; fillTmp = null;
     }
     cv.toBlob(function (blob) {
       if (!blob) return;
@@ -4175,6 +4228,25 @@
     selected = null; draft = null; drag = null; terrainKey = ''; needsFit = true;
     if (root) { renderAll(); requestDraw(); }
   }
+
+  // Aba em segundo plano: o Chrome comprime (hiberna) os canvas de abas ocultas e descomprime todos ao
+  // voltar — com centenas de MB de cache isso travava a volta pra aba. Ao ocultar, solta o que é barato
+  // refazer (camadas de tela da decoração/carimbos/ao vivo, blocos da decoração, máscaras de apagar,
+  // rótulos prontos, miniaturas reduzidas, rascunhos); ao voltar, redesenha aos poucos.
+  function releaseCaches() {
+    var zap = function (cv) { if (cv && cv.width) { cv.width = 0; cv.height = 0; } };
+    zap(decoLayer); decoLayerKey = ''; decoHas = false; zap(stampLayer); stampLayerKey = ''; stampView = null;
+    if (!draft) releaseLiveBufs();
+    decoCells.forEach(function (e) { zap(e.cv); }); decoCells.clear(); decoBytes = 0; decoLast = {};
+    eraseMasks.forEach(function (e) { zap(e.cv); }); eraseMasks.clear(); eraseBytes = 0;
+    labelBmp.forEach(function (e) { zap(e.cv); }); labelBmp.clear();
+    Object.keys(libImgs).forEach(function (k) { (libImgs[k].mips || []).forEach(zap); libImgs[k].mips = []; });
+    Object.keys(imgCache).forEach(function (k) { var e = imgCache[k]; if (e && e.mips) { e.mips.forEach(zap); e.mips = []; } });
+    if (tintScr) { zap(tintScr); tintScr = null; }
+  }
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') releaseCaches(); else if (root) requestDraw();
+  });
 
   GDC.ui.atlas = { mount: mount, reset: reset, shown: shown, setMode: setMode, mode: function () { return mode; } };
   GDC.atlas = { sectorAt: sectorAt, cellName: cellName, hexAt: hexAt, hexCenter: hexCenter, colName: colName, buildRadialExample: buildRadialExample, buildWorldExample: buildWorldExample, TERRAINS: TERRAINS, STAMPS: STAMP_ORDER, buildHexExample: buildHexExample, hexGrid: { center: hc, at: hAt, bounds: hBounds, dist: hDist, area: hArea, flood: hFlood } };
