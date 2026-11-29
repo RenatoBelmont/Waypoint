@@ -63,6 +63,25 @@
     LIB_ITEM[k] = { k: k, name: x[1], w: x[2], h: x[3], theme: th, cat: ct, i: i, src: 'assets/estampas/' + th.id + '/' + ct.id + '/' + x[0] + '.webp' };
     LIB_LIST.push(LIB_ITEM[k]);
   }); }); });
+  // ---------- Indicador de carregamento ----------
+  // Conta as imagens do mapa em andamento (texturas, estampas, cordilheiras, decoração do Campo) e soma
+  // o trabalho feito em etapas (camadas da Carta, blocos da decoração). Aparece depois de 150 ms (pra não
+  // piscar em carregamento rápido) e some assim que tudo termina.
+  var loadN = 0, loadBusy = false, loadEl = null, loadT = 0;
+  function trackImg(img) {
+    loadN++; loadingUpdate();
+    var done = function () { img.removeEventListener('load', done); img.removeEventListener('error', done); loadN = Math.max(0, loadN - 1); loadingUpdate(); };
+    img.addEventListener('load', done); img.addEventListener('error', done);
+    return img;
+  }
+  function loadingUpdate() {
+    if (!loadEl || !loadEl.isConnected) loadEl = root && root.querySelector('#at-loading');
+    if (!loadEl) return;
+    var on = loadN > 0 || loadBusy;
+    if (on && loadEl.hidden && !loadT) loadT = setTimeout(function () { loadT = 0; if (loadN > 0 || loadBusy) { loadEl.hidden = false; } }, 150);
+    if (!on) { clearTimeout(loadT); loadT = 0; loadEl.hidden = true; }
+    loadEl.setAttribute('data-n', loadN);
+  }
   var libImgs = {}, stampVer = 0;
   function libImage(k) {
     var d = LIB_ITEM[k]; if (!d) return null;
@@ -70,7 +89,7 @@
     if (!e) {
       e = libImgs[k] = { img: new Image(), ok: false, mips: [] };
       e.img.onload = function () { if (typeof wcWarm === 'function') wcWarm(e.img); e.ok = true; stampVer++; requestDraw(); };
-      e.img.src = d.src;
+      trackImg(e.img); e.img.src = d.src;
     }
     return e.ok ? e : null;
   }
@@ -108,7 +127,7 @@
     if (!e) {
       e = packImgs[id] = { img: new Image(), ok: false };
       e.img.onload = function () { e.ok = true; terrainKey = ''; if (typeof requestDraw === 'function') requestDraw(); };
-      e.img.src = def.src;
+      trackImg(e.img); e.img.src = def.src;
     }
     return e.ok ? e.img : null;
   }
@@ -1223,9 +1242,15 @@
   /** Decodifica a imagem já no carregamento (1 px desenhado num canvas à toa): sem isso, a 1ª pincelada
    *  que usa uma textura de 1024 px pagava a decodificação no meio do traço (~30–40 ms num quadro). */
   function wcWarm(img) { try { var t = document.createElement('canvas'); t.width = t.height = 1; t.getContext('2d').drawImage(img, 0, 0, 1, 1); } catch (er) { /* ignore */ } }
+  /** Ao escolher um terreno, já busca o que a 1ª pincelada vai usar (textura, tons e decoração do Campo). */
+  function preloadTerrain(tid) {
+    if (WC_TEX.indexOf(tid) !== -1) wcImage(tid);
+    var alt = WC_ALT[tid]; if (alt) { wcAltImage(alt.b); wcAltImage(alt.c); }
+    if (tid === 'meadow' && typeof decoImg === 'function') Object.keys(DECO).forEach(function (cat) { DECO[cat].forEach(function (x) { decoImg(x[0]); }); });
+  }
   function wcAltImage(src) {
     var e = wcAltImgs[src];
-    if (!e) { e = wcAltImgs[src] = { img: new Image(), ok: false }; e.img.onload = function () { wcWarm(e.img); e.ok = true; if (chartMid) chartMid.key = ''; terrainKey = ''; requestDraw(); }; e.img.src = src; }
+    if (!e) { e = wcAltImgs[src] = { img: new Image(), ok: false }; e.img.onload = function () { wcWarm(e.img); e.ok = true; if (chartMid) chartMid.key = ''; terrainKey = ''; requestDraw(); }; trackImg(e.img); e.img.src = src; }
     return e.ok ? e.img : null;
   }
   function wcImage(tid) {
@@ -1239,7 +1264,7 @@
         clearTimeout(wcThumbT); wcThumbT = setTimeout(function () { if (root && optbarEl) renderOptbar(); }, 60);
         requestDraw();
       };
-      e.img.src = WC_SRC[tid] || ('assets/aquarela/' + tid + '.webp');
+      trackImg(e.img); e.img.src = WC_SRC[tid] || ('assets/aquarela/' + tid + '.webp');
     }
     return e.ok ? e.img : null;
   }
@@ -1799,7 +1824,7 @@
     if (!e) {
       e = rangeImgs[k] = { img: new Image(), ok: false };
       e.img.onload = function () { e.ok = true; rangeVer++; requestDraw(); };
-      e.img.src = 'assets/cordilheira/' + k + '.webp';
+      trackImg(e.img); e.img.src = 'assets/cordilheira/' + k + '.webp';
     }
     return e.ok ? e.img : null;
   }
@@ -1946,9 +1971,11 @@
   function loadImage(id) {
     if (imgCache[id] || !GDC.imageStore) return imgCache[id] || null;
     imgCache[id] = { img: null, loading: true };
+    loadN++; loadingUpdate();
     GDC.imageStore.getURL(id).then(function (url) {
+      loadN = Math.max(0, loadN - 1); loadingUpdate();
       if (!url) { imgCache[id] = { img: null, missing: true }; return; }
-      var im = new Image(); im.onload = function () { if (typeof wcWarm === 'function') wcWarm(im); imgCache[id] = { img: im }; terrainKey = ''; stampVer++; requestDraw(); }; im.src = url;
+      var im = new Image(); im.onload = function () { if (typeof wcWarm === 'function') wcWarm(im); imgCache[id] = { img: im }; terrainKey = ''; stampVer++; requestDraw(); }; trackImg(im); im.src = url;
     });
     return imgCache[id];
   }
@@ -2182,7 +2209,7 @@
   var DECO_CELL = 256, DECO_PX = 0.34, decoImgs = {}, decoVer = 0, decoCells = new Map(), decoBytes = 0, DECO_BUDGET = WC_BUDGET / 2, decoSigs = {}, decoLast = {};
   function decoImg(id) {
     var e = decoImgs[id];
-    if (!e) { e = decoImgs[id] = { img: new Image(), ok: false }; e.img.onload = function () { e.ok = true; decoVer++; requestDraw(); }; e.img.src = 'assets/campo/' + id + '.webp'; }
+    if (!e) { e = decoImgs[id] = { img: new Image(), ok: false }; e.img.onload = function () { e.ok = true; decoVer++; requestDraw(); }; trackImg(e.img); e.img.src = 'assets/campo/' + id + '.webp'; }
     return e.ok ? e.img : null;
   }
   function hash3(a, b, c) { var h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
@@ -2433,6 +2460,7 @@
     try { drawInner(); } finally { var A = GDC.ui.atlas; if (A) { A.drawMs = A.drawMs || []; A.drawMs.push(performance.now() - dT0); if (A.drawMs.length > 300) A.drawMs.shift(); } } // medição (testes)
   }
   function drawInner() {
+    var chartBusy = false;
     var map = activeMap();
     var W = canvas.width / dpr, H = canvas.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2455,7 +2483,7 @@
         if (midJobStep(map, view, W, H, terrainCache.width, terrainCache.height, 6)) {
           renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
           cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
-        } else { xform = oldXf; requestDraw(); }
+        } else { xform = oldXf; chartBusy = true; requestDraw(); }
       } else {
         renderTerrainLayer(terrainCache, map, view, W, H); terrainKey = key; settledKey = '';
         cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
@@ -2506,6 +2534,7 @@
     drawScene(ctx, map, view, W, H, { terrain: terrainImg, terrainXform: xform, deco: decoHas ? { cv: decoLayer, xf: decoXf } : 'none', stamps: stampOpt, selected: selected, selSector: selected && selected.type === 'sector' ? selected : null });
     drawMulti(ctx, map);
     drawDraft(map);
+    loadBusy = chartBusy || decoPending; loadingUpdate();
   }
 
   function drawDraft(map) {
@@ -3318,6 +3347,7 @@
       '      <div class="lp-optbar" id="at-optbar"></div>' +
       '      <div class="lp-canvas-wrap" id="at-canvas-wrap">' +
       '        <canvas id="at-canvas"></canvas>' +
+      '        <div class="at-loading" id="at-loading" role="status" aria-live="polite" hidden><span class="at-loading-spin" aria-hidden="true"></span><span>Carregando…</span></div>' +
       '        <input type="text" class="lp-text-input" id="at-text-input" maxlength="120" style="display:none" />' +
       '        <div class="lp-empty" id="at-empty" style="display:none"><div class="lp-empty-card">' +
       '          <p class="font-semibold text-primary text-sm">Nenhum mapa de mundo ainda</p>' +
@@ -3883,7 +3913,7 @@
       if (!t || !root.contains(t)) return;
       var map = activeMap();
       if (t.hasAttribute('data-at-tool')) { setTool(t.getAttribute('data-at-tool')); return; }
-      if (t.hasAttribute('data-at-terrain')) { ui.terrain = t.getAttribute('data-at-terrain'); preloadPack(ui.terrain); renderOptbar(); return; }
+      if (t.hasAttribute('data-at-terrain')) { ui.terrain = t.getAttribute('data-at-terrain'); preloadPack(ui.terrain); preloadTerrain(ui.terrain); renderOptbar(); return; }
       if (t.hasAttribute('data-at-pathkind')) { ui.pathKind = t.getAttribute('data-at-pathkind'); renderOptbar(); return; }
       if (t.hasAttribute('data-at-rangekind')) { ui.rangeKind = t.getAttribute('data-at-rangekind'); renderOptbar(); return; }
       if (t.hasAttribute('data-at-setkind') && selected && selected.type === 'path') { var sk = t.getAttribute('data-at-setkind'), spid = selected.id; mutate(function (m) { var pa = findItem(m, { type: 'path', id: spid }); if (pa) pa.kind = sk; }); refreshPanel(); return; }
