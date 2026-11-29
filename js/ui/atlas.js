@@ -166,14 +166,15 @@
     stamp: { label: 'Carimbo', icon: 'stamp', key: 's', hint: 'Clique pra carimbar · com "Espalhar", arraste pra semear vários' },
     text: { label: 'Rótulo', icon: 'type', key: 't', hint: 'Clique e digite · Enter confirma · ajuste estilo e curva no painel' },
     region: { label: 'Região', icon: 'pentagon', key: 'r', hint: 'Clique ponto a ponto · duplo clique ou Enter fecha · Esc cancela' },
+    marquee: { label: 'Selecionar área', icon: 'select-area', key: 'q', hint: 'Arraste um retângulo pra selecionar vários objetos (carimbos, rótulos, regiões, caminhos, relevos) · arraste a seleção pra mover · Delete apaga todos · Esc limpa' },
     relief: { label: 'Relevo', icon: 'mountain', key: 'm', hint: 'Desenhe o traço da cordilheira (Pencil ou mouse ponto a ponto) · as montanhas se montam sozinhas · ajuste a densidade na barra' },
     path: { label: 'Caminho', icon: 'route', key: 'p', hint: 'Mouse: clique ponto a ponto · duplo clique ou Enter termina · Esc cancela · iPad: desenhe com a Pencil' },
   };
   TOOLS.decal = { label: 'Pincel de carimbo', icon: 'spray-can', key: 'd', hint: 'Arraste pra carimbar a imagem ao longo do traço · cristas e margens seguem a direção em que você desenha' };
   TOOLS.tile = { label: 'Pintar peça', icon: 'paintbrush', key: 'b', hint: 'Clique ou arraste pra pintar hexágonos com a peça escolhida · ajuste o raio na barra' };
   TOOLS.fill = { label: 'Balde', icon: 'paint-bucket', key: 'g', hint: 'Preenche a área contígua de hexágonos iguais com a peça escolhida' };
-  var TOOL_ORDER = ['select', 'pan', 'brush', 'fill', 'eraser', 'stamp', 'relief', 'text', 'region', 'path'];
-  var HEX_TOOL_ORDER = ['select', 'pan', 'tile', 'fill', 'eraser', 'stamp', 'text', 'region', 'path'];
+  var TOOL_ORDER = ['select', 'marquee', 'pan', 'brush', 'fill', 'eraser', 'stamp', 'relief', 'text', 'region', 'path'];
+  var HEX_TOOL_ORDER = ['select', 'marquee', 'pan', 'tile', 'fill', 'eraser', 'stamp', 'text', 'region', 'path'];
   function toolOrder() { var m = activeMap(); return m && m.kind === 'hex' ? HEX_TOOL_ORDER : TOOL_ORDER; }
   function toolHint(t) {
     var m = activeMap(), hex = m && m.kind === 'hex';
@@ -263,6 +264,8 @@
   var stageEl, canvas, ctx, wrapEl, textInput, statusEl, optbarEl;
   var dpr = 1, view = { x: 0, y: 0, z: 0.3 };
   var ui = { tool: 'brush', terrain: 'land', brush: 120, stamp: 'mountain', stampScale: 2, scatter: false, labelStyle: 'place', pathKind: 'road', rangeKind: 'range', rangeDensity: 1, regionColor: '#dc2626', panelOpen: true, exportW: 4096, tileId: null, tileRadius: 1, decal: (PACK.brushes[0] || {}).id || null, opacity: 1, flow: 0.5, texScale: 0.4, moreOpts: (function () { try { return localStorage.getItem('gdc:atlasMoreOpts') === '1'; } catch (e) { return false; } })(), stampOpacity: 1, stampRot: 0, stampRandRot: false, recentTex: [], recentDecal: [] };
+  var decoLayer = null, decoLayerKey = '', decoPending = false, decoView = null;
+  var multi = []; // seleção em área: [{ type, id }] de carimbos, rótulos, regiões e caminhos
   var selected = null; // { type: 'stamp'|'label'|'region'|'path'|'compass'|'sector', id, ring, sector }
   var draft = null; // { type: 'stroke'|'region'|'path', pts: [] , item }
   var drag = null, spaceDown = false, history = {}, textEdit = null;
@@ -2083,7 +2086,7 @@
   // Campo). LOD: cada peça tem um "rank"; com o zoom diminuindo, só as de rank baixo ficam, até sumir
   // tudo no mapa bem afastado. Células prontas ficam em cache (LRU) por resolução e nível de LOD.
   var DECO = {"grass":[["grass_1",56,40],["grass_2",89,72],["grass_3",143,79],["grass_4",114,70],["grass_5",95,53],["grass_6",95,44],["grass_7",90,49]],"flower":[["flower_1",130,81],["flower_2",122,79],["flower_3",114,95],["flower_4",133,96]],"stone":[["stone_1",112,69],["stone_2",151,76],["stone_3",114,53]],"dirt":[["dirt_1",152,61],["dirt_2",132,55],["dirt_3",130,56],["dirt_4",121,51]],"bush":[["bush_1",124,60],["bush_2",143,64],["bush_3",131,57]]};
-  var DECO_CELL = 384, DECO_PX = 0.34, decoImgs = {}, decoVer = 0, decoCells = new Map(), decoBytes = 0, DECO_BUDGET = WC_BUDGET / 2, decoSigs = {};
+  var DECO_CELL = 256, DECO_PX = 0.34, decoImgs = {}, decoVer = 0, decoCells = new Map(), decoBytes = 0, DECO_BUDGET = WC_BUDGET / 2, decoSigs = {}, decoLast = {};
   function decoImg(id) {
     var e = decoImgs[id];
     if (!e) { e = decoImgs[id] = { img: new Image(), ok: false }; e.img.onload = function () { e.ok = true; decoVer++; requestDraw(); }; e.img.src = 'assets/campo/' + id + '.webp'; }
@@ -2148,16 +2151,16 @@
       out.push({ id: pc[0], x: x, y: y, w: pc[1] * s, h: pc[2] * s, flip: cat !== 'stone' && R() < .5, rot: (R() - .5) * .16, rank: rank });
     }
     // fundo: tufos (e alguns arbustos/terra) numa grade com jitter, densidade por ruído de mundo
-    var G = 40;
+    var G = 33;
     for (var gy = 0; gy < DECO_CELL; gy += G) for (var gx = 0; gx < DECO_CELL; gx += G) {
       var x = X0 + gx + R() * G, y = Y0 + gy + R() * G, nz = decoNoise(seed, x, y, 520), nz2 = decoNoise(seed + 7, x, y, 160);
-      var keep = .07 + .6 * Math.pow(nz, 1.5) * (.6 + .8 * nz2), q = R();
+      var keep = .12 + .68 * Math.pow(nz, 1.4) * (.6 + .8 * nz2), q = R();
       if (q > keep) continue;
       var u = R(), cat = u < .76 ? 'grass' : u < .93 ? 'bush' : 'dirt';
       add(cat, x, y, .7 + R() * .55, R());
     }
     // aglomerados: 0–3 por célula (canteiro de flores, grupo de pedras, terra batida com seixos)
-    var nCl = Math.floor(R() * 3.2 * (.4 + decoNoise(seed + 3, X0 + DECO_CELL / 2, Y0 + DECO_CELL / 2, 900)));
+    var nCl = Math.floor(R() * 4.4 * (.45 + decoNoise(seed + 3, X0 + DECO_CELL / 2, Y0 + DECO_CELL / 2, 900)));
     for (var c = 0; c < nCl; c++) {
       var ccx = X0 + R() * DECO_CELL, ccy = Y0 + R() * DECO_CELL, kind = R(), rank = R() * .6;
       if (kind < .5) { var fid = pick('flower')[0], nf = 2 + Math.floor(R() * 5); for (var f = 0; f < nf; f++) { var a = R() * 6.283, d = Math.sqrt(R()) * 50; if (meadowAt(list, ccx + Math.cos(a) * d, ccy + Math.sin(a) * d * .6) && ground(ccx + Math.cos(a) * d, ccy + Math.sin(a) * d * .6, 14)) out.push({ id: R() < .75 ? fid : pick('flower')[0], x: ccx + Math.cos(a) * d, y: ccy + Math.sin(a) * d * .6, w: 0, h: 0, sc: .55 + R() * .4, flip: R() < .5, rot: (R() - .5) * .12, rank: rank + f * .04 }); } }
@@ -2171,59 +2174,70 @@
   function decoEvict() {
     while (decoBytes > DECO_BUDGET && decoCells.size) { var k = decoCells.keys().next().value, e = decoCells.get(k); decoBytes -= e.bytes; decoCells.delete(k); }
   }
-  /** Desenha a decoração do Campo nas células visíveis. Constrói no máximo ~6 ms de células por quadro;
-   *  enquanto isso, usa a versão em cache de outro zoom da mesma célula (se houver). */
+  /** Desenha a decoração do Campo. As peças são sorteadas por célula-base (DECO_CELL, semente por
+   *  região), mas a tela é montada em blocos (quadtree): de perto, 1 bloco = 1 célula; afastando, cada
+   *  bloco junta 2×2, 4×4… células, pra ficarem sempre ~20 imagens na tela (eram centenas de células
+   *  pequenas com o mapa afastado, e pintar tantas imagens pesava mais que montá-las). Monta no máximo
+   *  ~4 ms de blocos novos por quadro; durante o zoom só reaproveita os prontos (esticados). */
   function drawMeadowDeco(c, map, v, W, H, budgetMs) {
-    var strokes = map.strokes; if (!strokes.length || map.kind === 'hex') return;
+    var strokes = map.strokes; if (!strokes.length || map.kind === 'hex') return false;
     var k = c.getTransform ? c.getTransform().a : 1, q = v.z * k; // px do canvas por unidade (resolução)
     // LOD pelo zoom em px CSS (não muda com a densidade de pixels da tela): nada abaixo de 15%, tudo a partir de 80%
     var frac = Math.max(0, Math.min(1, (v.z - .15) / .65)); frac = frac * frac * (3 - 2 * frac);
-    if (frac <= .02) return;
-    var lod = Math.ceil(frac * 8) / 8, r = Math.min(2, Math.max(.25, Math.pow(2, Math.round(Math.log2(Math.max(q, .25)))))); // ~1 px de célula por px de tela
+    if (frac <= .02) return false;
     var hasMeadow = false; for (var i = 0; i < strokes.length; i++) if (strokes[i].t === 'meadow') { hasMeadow = true; break; }
-    if (!hasMeadow) return;
+    if (!hasMeadow) return false;
+    var lod = Math.ceil(frac * 4) / 4, r = Math.min(2, Math.max(1 / 8, Math.pow(2, Math.round(Math.log2(Math.max(q, 1 / 8)))))); // ~1 px de bloco por px de tela
     var ver = map.id + '|' + strokes.length + '|' + (map._sv || 0);
     if (decoSigs.ver !== ver) decoSigs = { ver: ver, cells: {} };
-    var cx0 = Math.floor(v.x / DECO_CELL), cy0 = Math.floor(v.y / DECO_CELL), cx1 = Math.floor((v.x + W / v.z) / DECO_CELL), cy1 = Math.floor((v.y + H / v.z) / DECO_CELL);
+    var lvl = Math.max(0, Math.ceil(Math.log2(1 / Math.max(v.z, .01)))), nC = Math.pow(2, lvl), T = DECO_CELL * nC; // bloco ≥ ~256 px CSS
     var t0 = performance.now(), pending = false, maxMs = budgetMs || 6, nDrawn = 0;
     var T0 = c.getTransform(); // recorte na moldura do mapa (em coordenadas do mundo), depois volta à transformação da tela
     c.save(); c.translate(-v.x * v.z, -v.y * v.z); c.scale(v.z, v.z); clipPaper(c, map); c.setTransform(T0);
-    var vx0 = v.x - 40, vy0 = v.y - 40, vx1 = v.x + W / v.z + 40, vy1 = v.y + H / v.z + 40; // folga das peças que passam da borda
-    cx0 = Math.floor(vx0 / DECO_CELL); cy0 = Math.floor(vy0 / DECO_CELL); cx1 = Math.floor(vx1 / DECO_CELL); cy1 = Math.floor(vy1 / DECO_CELL);
-    for (var cy = cy0; cy <= cy1; cy++) for (var cx = cx0; cx <= cx1; cx++) {
-      // traços que tocam a célula (com folga pras peças que passam da borda) e assinatura deles
+    function cellSig(cx, cy) {
       var ck = cx + ',' + cy, sig = decoSigs.cells[ck];
       if (!sig) {
         var bx0 = cx * DECO_CELL - 40, by0 = cy * DECO_CELL - 40, bx1 = bx0 + DECO_CELL + 80, by1 = by0 + DECO_CELL + 80, list = [], ids = [], any = false;
         for (var j = 0; j < strokes.length; j++) { var b = strokeBox(strokes[j]); if (b[2] < bx0 || b[0] > bx1 || b[3] < by0 || b[1] > by1) continue; list.push(strokes[j]); ids.push(strokes[j].id + ':' + (strokes[j].p ? strokes[j].p.length : 0)); if (strokes[j].t === 'meadow') any = true; }
-        sig = decoSigs.cells[ck] = { list: list, key: any ? map.id + '|' + ck + '|' + ids.join(',') : '' };
+        var key = any ? map.id + '|' + ck + '|' + ids.join(',') : '';
+        sig = decoSigs.cells[ck] = { list: list, key: key, h: key ? hashStr(key) : 0 };
       }
-      if (!sig.key) continue;
-      var full = sig.key + '|' + r + '|' + lod + '|' + decoVer, e = decoCells.get(full);
+      return sig;
+    }
+    var pad = 40, tx0 = Math.floor((v.x - pad) / T), ty0 = Math.floor((v.y - pad) / T), tx1 = Math.floor((v.x + W / v.z + pad) / T), ty1 = Math.floor((v.y + H / v.z + pad) / T);
+    for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) {
+      // assinatura do bloco = assinaturas das células-base dentro dele
+      var hs = [], cells = [];
+      for (var cy = ty * nC; cy < (ty + 1) * nC; cy++) for (var cx = tx * nC; cx < (tx + 1) * nC; cx++) { var sg = cellSig(cx, cy); if (sg.h) { hs.push(sg.h); cells.push([cx, cy, sg]); } }
+      if (!cells.length) continue;
+      var bk = lvl + ':' + tx + ',' + ty, full = map.id + '|' + bk + '|' + hs.join('.') + '|' + r + '|' + lod + '|' + decoVer, e = decoCells.get(full);
       if (!e) {
-        if (performance.now() - t0 < maxMs) {
-          var items = sig.items && sig.itemsKey === sig.key ? sig.items : (sig.items = decoCellItems(map, cx, cy, sig.list), sig.itemsKey = sig.key, sig.items);
-          var pad = 40, size = Math.ceil((DECO_CELL + pad * 2) * r), cv = document.createElement('canvas'); cv.width = cv.height = size;
-          var g = cv.getContext('2d'), X0 = cx * DECO_CELL - pad, Y0 = cy * DECO_CELL - pad, complete = true, drawn = 0;
-          g.setTransform(r, 0, 0, r, -X0 * r, -Y0 * r);
-          items.forEach(function (it) {
-            if (it.rank > lod || it.w * v.z < 2.5) return;
-            var im = decoImg(it.id); if (!im) { complete = false; return; }
-            g.save(); g.translate(it.x, it.y); g.rotate(it.rot); if (it.flip) g.scale(-1, 1);
-            g.drawImage(im, -it.w / 2, -it.h * .85, it.w, it.h); g.restore(); drawn++;
+        if (maxMs > 0 && performance.now() - t0 < maxMs) {
+          var X0 = tx * T - pad, Y0 = ty * T - pad, size = Math.ceil((T + pad * 2) * r), cv = document.createElement('canvas'); cv.width = cv.height = size;
+          var g = cv.getContext('2d'), complete = true, drawn = 0;
+          cells.forEach(function (cl) {
+            var sig = cl[2]; if (!sig.items || sig.itemsKey !== sig.key) { sig.items = decoCellItems(map, cl[0], cl[1], sig.list); sig.itemsKey = sig.key; }
+            sig.items.forEach(function (it) {
+              if (it.rank > lod || it.w * v.z < 2.5) return;
+              var im = decoImg(it.id); if (!im) { complete = false; return; }
+              var ca = Math.cos(it.rot) * r, sa = Math.sin(it.rot) * r, fl = it.flip ? -1 : 1; // transformação direta (sem save/restore por peça)
+              g.setTransform(ca * fl, sa * fl, -sa, ca, (it.x - X0) * r, (it.y - Y0) * r);
+              g.drawImage(im, -it.w / 2, -it.h * .85, it.w, it.h); drawn++;
+            });
           });
-          e = drawn ? { cv: cv, x: X0, y: Y0, s: DECO_CELL + pad * 2, bytes: size * size * 4 } : { empty: true, bytes: 0 }; // célula sem peça visível: nada a desenhar
+          e = drawn ? { cv: cv, x: X0, y: Y0, s: T + pad * 2, bytes: size * size * 4 } : { empty: true, bytes: 0 }; // bloco sem peça visível: nada a desenhar
           if (!drawn) { cv.width = cv.height = 0; }
-          if (complete) { decoCells.set(full, e); decoBytes += e.bytes; decoEvict(); sig.last = e; }
-          else { pending = true; sig.last = e; }
-        } else { pending = true; e = sig.last; }
-      } else { decoCells.delete(full); decoCells.set(full, e); sig.last = e; } // LRU: usado agora
+          if (complete) { decoCells.set(full, e); decoBytes += e.bytes; decoEvict(); decoLast[bk] = e; }
+          else { pending = true; decoLast[bk] = e; }
+        } else { pending = true; e = decoLast[bk]; }
+      } else { decoCells.delete(full); decoCells.set(full, e); decoLast[bk] = e; } // LRU: usado agora
       if (e && !e.empty) { var p = toScreen(e.x, e.y, v); c.drawImage(e.cv, p[0], p[1], e.s * v.z, e.s * v.z); nDrawn++; }
     }
     c.restore();
-    if (pending) requestDraw();
     if (GDC.ui && GDC.ui.atlas) GDC.ui.atlas.decoCells = nDrawn; // medição (testes)
+    return pending;
   }
+
 
   /** Desenha o mapa inteiro (tela ou export). `opts.terrain` = canvas de cache já pronto (tela). */
   function drawScene(c, map, v, W, H, opts) {
@@ -2238,13 +2252,21 @@
       else if (opts.terrain) c.drawImage(opts.terrain, 0, 0, W, H);
       else { var off = document.createElement('canvas'); off.width = c.canvas.width; off.height = c.canvas.height; renderTerrainLayer(off, map, v, W, H); c.drawImage(off, 0, 0, W, H); }
     }
-    if (vis('terrain') && map.kind !== 'hex') drawMeadowDeco(c, map, v, W, H, opts.terrain ? 6 : 1e9); // tela: até ~6 ms de células novas por quadro; exportação: tudo
+    if (vis('terrain') && map.kind !== 'hex') {
+      // decoração do Campo: na tela vem pronta numa camada (opts.deco, refeita só quando a vista para ou o
+      // conteúdo muda, e deslocada/escalada enquanto isso); na exportação, desenhada direto
+      if (opts.deco) { var dx = opts.deco.xf; if (dx) c.drawImage(opts.deco.cv, dx.dx, dx.dy, W * dx.s, H * dx.s); else c.drawImage(opts.deco.cv, 0, 0, W, H); }
+      else if (!opts.terrain) drawMeadowDeco(c, map, v, W, H, 1e9);
+    }
     if (vis('decor')) drawSurfaceGrid(c, map, S, v, W, H);
     var sel = opts.selected || {};
+    // regiões, caminhos, relevos, carimbos e rótulos ficam dentro da moldura do mapa (nada vaza pela borda)
+    var T1 = c.getTransform(); c.save(); c.translate(-v.x * v.z, -v.y * v.z); c.scale(v.z, v.z); clipPaper(c, map); c.setTransform(T1);
     if (vis('regions')) drawRegions(c, map, S, v, sel.type === 'region' ? sel.id : null);
     if (vis('paths')) drawPaths(c, map, S, v, sel.type === 'path' ? sel.id : null);
     if (vis('stamps')) map.stamps.forEach(function (st) { drawStamp(c, st, S, v, sel.type === 'stamp' && sel.id === st.id); });
     if (vis('regions')) drawRegionNames(c, map, S, v);
+    c.restore();
     if (vis('decor')) { if (map.kind === 'hex') drawHexEdgeLabels(c, map, S, v); else drawGrid(c, map, S, v, W, H); }
     if (map.kind === 'hex' && sel.type === 'hex') {
       var hp = sel.key.split(','), pts = hCorners(map.hex, Number(hp[0]), Number(hp[1]));
@@ -2306,6 +2328,16 @@
         cacheView = { x: view.x, y: view.y, z: view.z, map: map.id }; cacheContent = content;
       }
     }
+    // camada de decoração do Campo: refeita quando o terreno acabou de ser refeito (vista parada ou
+    // conteúdo novo) ou enquanto faltam blocos; senão acompanha a vista como o terreno (1 imagem por quadro)
+    if (!decoLayer) decoLayer = document.createElement('canvas');
+    if (decoLayer.width !== canvas.width || decoLayer.height !== canvas.height) { decoLayer.width = canvas.width; decoLayer.height = canvas.height; decoLayerKey = ''; }
+    var dKey = terrainKey + '|' + decoVer, decoXf = null;
+    if (!xform && (dKey !== decoLayerKey || decoPending)) {
+      var dc = decoLayer.getContext('2d'); dc.setTransform(1, 0, 0, 1, 0, 0); dc.clearRect(0, 0, decoLayer.width, decoLayer.height); dc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      decoPending = drawMeadowDeco(dc, map, view, W, H, 8); decoLayerKey = dKey; decoView = { x: view.x, y: view.y, z: view.z };
+      if (decoPending) requestDraw();
+    } else if (decoView && (decoView.x !== view.x || decoView.y !== view.y || decoView.z !== view.z)) decoXf = { dx: (decoView.x - view.x) * view.z, dy: (decoView.y - view.y) * view.z, s: view.z / decoView.z };
     var terrainImg = terrainCache;
     if (draft && draft.type === 'stroke' && draft.live && liveLayer) {
       // compõe cache + traço ao vivo numa cópia (o cache continua limpo pro redesenho final)
@@ -2319,7 +2351,8 @@
       lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over';
       terrainImg = liveComp;
     }
-    drawScene(ctx, map, view, W, H, { terrain: terrainImg, terrainXform: xform, selected: selected, selSector: selected && selected.type === 'sector' ? selected : null });
+    drawScene(ctx, map, view, W, H, { terrain: terrainImg, terrainXform: xform, deco: { cv: decoLayer, xf: decoXf }, selected: selected, selSector: selected && selected.type === 'sector' ? selected : null });
+    drawMulti(ctx, map);
     drawDraft(map);
   }
 
@@ -2396,8 +2429,8 @@
     Object.keys(map).forEach(function (k) { delete map[k]; });
     Object.assign(map, data); map._sv = (map._sv || 0) + 1;
   }
-  function undo() { var map = activeMap(); if (!map) return; var h = hist(map); if (!h.u.length) return; h.r.push(JSON.stringify(map)); restore(map, h.u.pop()); selected = null; changed(); }
-  function redo() { var map = activeMap(); if (!map) return; var h = hist(map); if (!h.r.length) return; h.u.push(JSON.stringify(map)); restore(map, h.r.pop()); selected = null; changed(); }
+  function undo() { var map = activeMap(); if (!map) return; var h = hist(map); if (!h.u.length) return; h.r.push(JSON.stringify(map)); restore(map, h.u.pop()); selected = null; multi = []; changed(); }
+  function redo() { var map = activeMap(); if (!map) return; var h = hist(map); if (!h.r.length) return; h.u.push(JSON.stringify(map)); restore(map, h.r.pop()); selected = null; multi = []; changed(); }
 
   function layerOk(map, layer) { var l = map.layers[layer]; return !l || (l.visible && !l.locked); }
 
@@ -2449,8 +2482,62 @@
     var list = { stamp: map.stamps, label: map.labels, region: map.regions, path: map.paths }[sel.type];
     return list ? list.filter(function (it) { return it.id === sel.id; })[0] || null : null;
   }
+  var MULTI_LIST = { stamp: 'stamps', label: 'labels', region: 'regions', path: 'paths' };
+  /** Caixa (mundo) de um objeto: [x0, y0, x1, y1]. */
+  function itemBox(type, it) {
+    if (it.pts) { var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (var i = 0; i < it.pts.length; i += 2) { x0 = Math.min(x0, it.pts[i]); x1 = Math.max(x1, it.pts[i]); y0 = Math.min(y0, it.pts[i + 1]); y1 = Math.max(y1, it.pts[i + 1]); } return [x0, y0, x1, y1]; }
+    if (type === 'label') { var m = labelMetrics(it), w = m.text.length * m.px * 0.6; return [it.x - w / 2, it.y - m.px * .7, it.x + w / 2, it.y + m.px * .7]; }
+    var r = STAMP_UNIT * (it.s || 1); return [it.x - r, it.y - r, it.x + r, it.y + r];
+  }
+  /** Objetos dentro do retângulo: carimbos e rótulos pelo ponto de ancoragem, regiões, caminhos e
+   *  relevos pelo centro da caixa (um caminho longo que só cruza o retângulo não entra). */
+  function itemsInRect(map, x0, y0, x1, y1) {
+    var out = [], ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    Object.keys(MULTI_LIST).forEach(function (type) {
+      var layer = { stamp: 'stamps', label: 'labels', region: 'regions', path: 'paths' }[type];
+      if (!layerOk(map, layer)) return;
+      map[MULTI_LIST[type]].forEach(function (it) {
+        var b = itemBox(type, it), cx = it.pts ? (b[0] + b[2]) / 2 : it.x, cy = it.pts ? (b[1] + b[3]) / 2 : it.y;
+        if (cx >= ax && cx <= bx && cy >= ay && cy <= by) out.push({ type: type, id: it.id });
+      });
+    });
+    return out;
+  }
+  function multiItems(map) { return multi.map(function (m) { return findItem(map, m); }).filter(Boolean); }
+  function multiBox(map) {
+    var b = null;
+    multi.forEach(function (m) { var it = findItem(map, m); if (!it) return; var q = itemBox(m.type, it); b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] : q; });
+    return b;
+  }
+  function deleteMulti() {
+    if (!multi.length) return;
+    var gone = {}; multi.forEach(function (m) { gone[m.type + ':' + m.id] = 1; });
+    mutate(function (m) { Object.keys(MULTI_LIST).forEach(function (type) { var k = MULTI_LIST[type]; m[k] = m[k].filter(function (it) { return !gone[type + ':' + it.id]; }); }); });
+    flash(multi.length + (multi.length === 1 ? ' objeto apagado' : ' objetos apagados'));
+    multi = []; refreshPanel(); requestDraw();
+  }
+  function drawMulti(c, map) {
+    var mq = drag && drag.type === 'marquee' ? drag : null;
+    if (!multi.length && !mq) return;
+    c.save(); c.setLineDash([5, 4]); c.lineWidth = 1.2;
+    if (multi.length) {
+      c.strokeStyle = 'rgba(196,42,60,.75)';
+      multi.forEach(function (m) { var it = findItem(map, m); if (!it) return; var b = itemBox(m.type, it), p0 = toScreen(b[0], b[1], view), p1 = toScreen(b[2], b[3], view); c.strokeRect(p0[0] - 3, p0[1] - 3, p1[0] - p0[0] + 6, p1[1] - p0[1] + 6); });
+      var mb = multiBox(map);
+      if (mb) { var q0 = toScreen(mb[0], mb[1], view), q1 = toScreen(mb[2], mb[3], view); c.setLineDash([]); c.lineWidth = 1.5; c.strokeStyle = '#c42a3c'; c.strokeRect(q0[0] - 8, q0[1] - 8, q1[0] - q0[0] + 16, q1[1] - q0[1] + 16); }
+    }
+    if (mq) {
+      var a = toScreen(mq.x0, mq.y0, view), b2 = toScreen(mq.x1, mq.y1, view);
+      c.setLineDash([6, 4]); c.lineWidth = 1.5; c.strokeStyle = '#2563eb'; c.fillStyle = 'rgba(37,99,235,.08)';
+      c.fillRect(Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.abs(b2[0] - a[0]), Math.abs(b2[1] - a[1]));
+      c.strokeRect(Math.min(a[0], b2[0]), Math.min(a[1], b2[1]), Math.abs(b2[0] - a[0]), Math.abs(b2[1] - a[1]));
+    }
+    c.restore();
+  }
   function deleteSelected() {
-    var map = activeMap(); if (!map || !selected) return;
+    var map = activeMap(); if (!map) return;
+    if (multi.length) { deleteMulti(); return; }
+    if (!selected) return;
     if (selected.type === 'compass') { mutate(function (m) { m.compass.on = false; }); selected = null; return; }
     if (selected.type === 'sector') return;
     if (selected.type === 'hex') { var hk = selected.key; mutate(function (m) { delete m.hex.tiles[hk]; delete m.hex.notes[hk]; }); refreshPanel(); return; }
@@ -2472,6 +2559,12 @@
     var p = worldOf(e), tool = currentTool();
     if (TOOL_LAYER[tool] && !layerOk(map, TOOL_LAYER[tool])) { flash('A camada "' + LAYER_LABELS[TOOL_LAYER[tool]] + '" está oculta ou travada.'); return; }
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ponteiro já solto */ }
+    if (tool === 'marquee') {
+      // dentro da seleção atual: arrasta todos juntos; fora: começa um retângulo novo
+      var mb = multi.length && multiBox(map), pad = 10 / view.z;
+      if (mb && p.x >= mb[0] - pad && p.x <= mb[2] + pad && p.y >= mb[1] - pad && p.y <= mb[3] + pad) { drag = { type: 'mmove', sx: p.x, sy: p.y, before: JSON.stringify(map), moved: false }; return; }
+      selected = null; multi = []; drag = { type: 'marquee', x0: p.x, y0: p.y, x1: p.x, y1: p.y }; refreshPanel(); requestDraw(); return;
+    }
     if (map.kind === 'hex' && (tool === 'tile' || tool === 'eraser' || tool === 'fill')) {
       var h0 = hAt(map.hex, p.x, p.y); if (!h0) return;
       var tid = tool === 'eraser' ? null : ui.tileId;
@@ -2703,6 +2796,13 @@
       }
       requestDraw(); return;
     }
+    if (drag && drag.type === 'marquee') { drag.x1 = p.x; drag.y1 = p.y; requestDraw(); return; }
+    if (drag && drag.type === 'mmove') {
+      var mdx = p.x - drag.sx, mdy = p.y - drag.sy; if (!mdx && !mdy) return;
+      drag.sx = p.x; drag.sy = p.y; drag.moved = true;
+      multiItems(map).forEach(function (it) { if (it.pts) for (var i = 0; i < it.pts.length; i += 2) { it.pts[i] += mdx; it.pts[i + 1] += mdy; } else { it.x += mdx; it.y += mdy; } });
+      requestDraw(); return;
+    }
     if (drag && drag.type === 'ptmove') {
       var pp = findItem(map, drag.sel); if (!pp) return;
       pp.pts[drag.idx * 2] = p.x; pp.pts[drag.idx * 2 + 1] = p.y; drag.moved = true; requestDraw(); return;
@@ -2748,6 +2848,19 @@
       var pq = findItem(map, drag.sel);
       if (pq) pq.pts = pq.pts.map(function (v) { return Math.round(v); });
       if (drag.moved || pq && pq.pts.length !== JSON.parse(drag.before).paths.filter(function (x) { return x.id === pq.id; })[0].pts.length) { var hp = hist(map); hp.u.push(drag.before); hp.r = []; changed(); }
+    }
+    if (drag && drag.type === 'marquee' && map) {
+      var tiny = Math.abs(drag.x1 - drag.x0) * view.z < 4 && Math.abs(drag.y1 - drag.y0) * view.z < 4;
+      if (tiny) { var h1 = hitTest(map, drag.x0, drag.y0); multi = h1 && MULTI_LIST[h1.type] ? [{ type: h1.type, id: h1.id }] : []; } // clique: pega o objeto sob o ponteiro
+      else multi = itemsInRect(map, drag.x0, drag.y0, drag.x1, drag.y1);
+      drag = null; refreshPanel(); requestDraw(); return;
+    }
+    if (drag && drag.type === 'mmove' && map) {
+      if (drag.moved) {
+        multiItems(map).forEach(function (it) { if (it.pts) it.pts = it.pts.map(function (v) { return Math.round(v); }); else { it.x = Math.round(it.x); it.y = Math.round(it.y); } });
+        var hm = hist(map); hm.u.push(drag.before); if (hm.u.length > 60) hm.u.shift(); hm.r = []; map._sv = (map._sv || 0) + 1; changed();
+      }
+      drag = null; return;
     }
     if (drag && drag.type === 'move' && drag.moved && map) {
       var it = findItem(map, drag.sel);
@@ -2844,9 +2957,9 @@
     if ((e.ctrlKey || e.metaKey) && k === 'd' && selected && selected.type === 'stamp') { e.preventDefault(); var db = root.querySelector('[data-at="dup-sel"]'); if (db) db.click(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === ' ') { if (!spaceDown) { spaceDown = true; setCursor(); } e.preventDefault(); return; }
-    if (e.key === 'Escape') { if (draft && (draft.type === 'region' || draft.type === 'path')) { draft = null; requestDraw(); e.preventDefault(); return; } if (selected) { selected = null; refreshPanel(); requestDraw(); e.preventDefault(); } return; }
+    if (e.key === 'Escape') { if (draft && (draft.type === 'region' || draft.type === 'path')) { draft = null; requestDraw(); e.preventDefault(); return; } if (selected || multi.length) { selected = null; multi = []; refreshPanel(); requestDraw(); e.preventDefault(); } return; }
     if (e.key === 'Enter') { finishDraft(); return; }
-    if (e.key === 'Delete' || e.key === 'Backspace') { if (selected) { e.preventDefault(); deleteSelected(); } return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { if (selected || multi.length) { e.preventDefault(); deleteSelected(); } return; }
     if (selected && selected.type === 'stamp' && (e.key === '[' || e.key === ']')) {
       var stepR = (e.key === '[' ? -1 : 1) * 15, sid0 = selected.id;
       mutate(function (m) { var x = findItem(m, { type: 'stamp', id: sid0 }); if (x) x.r = Math.round((((x.r || 0) + stepR + 540) % 360) - 180); });
@@ -2874,6 +2987,7 @@
   }
   function setTool(name) {
     if (draft && (draft.type === 'region' || draft.type === 'path')) finishDraft();
+    if (name !== 'marquee' && multi.length) { multi = []; refreshPanel(); }
     ui.tool = name; draft = null; renderRail(); renderOptbar(); setCursor(); requestDraw();
   }
   var flashTimer = null;
@@ -3115,6 +3229,14 @@
   function secHead(title, icon, extra) { return '<div class="lp-sec-head">' + GDC.icon(icon, { size: 13 }) + '<span class="flex-1">' + escapeHtml(title) + '</span>' + (extra || '') + '</div>'; }
 
   function selectionMarkup(map) {
+    if (multi.length) {
+      var cnt = {}; multi.forEach(function (m) { cnt[m.type] = (cnt[m.type] || 0) + 1; });
+      var NAMES = { stamp: ['carimbo', 'carimbos'], label: ['rótulo', 'rótulos'], region: ['região', 'regiões'], path: ['caminho/relevo', 'caminhos/relevos'] };
+      return '<p class="at-sel-title">' + multi.length + (multi.length === 1 ? ' objeto selecionado' : ' objetos selecionados') + '</p>' +
+        '<p class="text-xs text-muted">' + Object.keys(cnt).map(function (k) { return cnt[k] + ' ' + NAMES[k][cnt[k] === 1 ? 0 : 1]; }).join(' · ') + '</p>' +
+        '<p class="text-xs text-muted">Arraste dentro da seleção pra mover todos · Delete apaga · Esc limpa.</p>' +
+        '<button type="button" class="btn-ghost py-1 text-xs text-rose-500" data-at="delete-sel">' + GDC.icon('trash-2', { size: 12 }) + 'Apagar ' + multi.length + '</button>';
+    }
     if (!selected) return '<p class="text-xs text-muted">Nada selecionado. Use a seta (V) e clique em algo no mapa.</p>';
     var it = findItem(map, selected), rows = '';
     var row = function (label, input) { return '<label class="at-prop"><span>' + label + '</span>' + input + '</label>'; };
@@ -3464,7 +3586,7 @@
     if (GDC.stylus) GDC.stylus.attachCanvas(canvas, {
       panBy: function (dx, dy) { view.x -= dx / view.z; view.y -= dy / view.z; requestDraw(); },
       zoomBy: function (mx, my, f) { zoomAt(mx, my, view.z * f); },
-      fingerTool: function () { return ui.tool === 'select'; }, // com a seta, o dedo seleciona/move
+      fingerTool: function () { return ui.tool === 'select' || ui.tool === 'marquee'; }, // com a seta ou a seleção em área, o dedo seleciona/move
       tool: function () { return ui.tool; }, setTool: function (t) { setTool(t); }, // dedo → seta; Pencil → ferramenta anterior
       undo: function () { if (!draft) undo(); }, redo: function () { if (!draft) redo(); }, // 2 dedos / 3 dedos
     });

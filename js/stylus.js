@@ -97,7 +97,7 @@
       if (e.pointerType !== 'touch') return;
       if (penDown !== null) { swallow(e); return; } // palma encostando enquanto a Pencil desenha
       tapDown(e);
-      if (canSwap && seen() && toolFinger === null && !ids().length && adapter.tool() !== 'select') {
+      if (canSwap && seen() && toolFinger === null && !ids().length && !(adapter.fingerTool && adapter.fingerTool())) {
         // dedo sozinho com a Pencil em uso: vira seta (seleciona/move) até a Pencil voltar
         autoPrev = adapter.tool(); autoFinger = e.pointerId; adapter.setTool('select');
       }
