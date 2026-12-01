@@ -532,6 +532,7 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .crumbs button { color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .crumbs button:hover { color: var(--ink); text-decoration-color: currentColor; }
 .page-title { margin-top: 2px; font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; color: var(--ink); }
+.page-title-sub { font-weight: 600; color: var(--ink-3); }
 .topbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 /* Status de salvamento: pílula com ponto + texto (também abre o painel do Google Drive). */
@@ -574,6 +575,13 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .tab-help-note svg { margin-top: .0625rem; flex-shrink: 0; color: rgb(var(--text-muted)); }
 .tab-help-note p { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 .tab-help-note strong { color: rgb(var(--text-primary)); font-weight: 600; }
+.help-pager { align-items: flex-start; }
+.help-pager-text { flex: 1; min-width: 0; }
+.help-pager-nav { display: flex; align-items: center; gap: 2px; flex-shrink: 0; margin: -6px -8px -6px 0; }
+.help-pager-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-md); color: var(--ink-2); }
+.help-pager-btn:hover:not(:disabled) { background-color: var(--srf); color: var(--ink); }
+.help-pager-btn:disabled { opacity: .35; cursor: default; }
+.help-pager-count { min-width: 3.5em; text-align: center; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* Grid seção builder + preview */
 /* 80rem (1280px) sobrava muito espaço vazio nas laterais em monitor widescreen (reportado com print)
@@ -2620,7 +2628,6 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
 @media (max-width: 639px) {
   .wp-main > #gdc-footer { bottom: 64px; }
   .app-footer .row { padding: 10px 16px; }
-  .app-footer-end > span:first-child { display: none; }
   .app-footer .row { flex-wrap: nowrap; }
   .app-footer .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -2640,7 +2647,6 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
 }
 /* Tablet (iPad): rodapé em uma linha, só a identificação + versão */
 @media (max-width: 1099px) {
-  .app-footer-end > span:first-child { display: none; }
   .app-footer .row { flex-wrap: nowrap; }
   .app-footer .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

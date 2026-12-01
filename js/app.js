@@ -476,7 +476,7 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('map', { size: 14, className: 'text-blue-400' }) + 'Level design e mundo</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Mapas</h2>' +
-      '    <p class="mt-2 text-secondary">Plantas de fase em grade, mapas de mundo com terreno e quadrantes, plantas radiais (cidades circulares, bases, estações) e tilesets hexagonais.</p>' +
+      '    <p class="mt-2 text-secondary">Crie plantas de fases em grade, mapas de mundo com terrenos e quadrantes, plantas radiais para cidades e bases circulares e mapas com tilesets hexagonais.</p>' +
       '  </div>' +
       '  <div class="maps-switch" role="tablist">' +
       '    <button type="button" class="tools-tab" data-maps-view="plan" role="tab">' + GDC.icon('layout-grid', { size: 15 }) + 'Plantas de fase</button>' +
@@ -721,6 +721,8 @@
   /** Marca no trilho a ferramenta aberta (só enquanto a aba Ferramentas está à vista). */
   function markActiveTool() {
     var key = activeMainTab === 'ferramentas' && GDC.ui.tools.active ? GDC.ui.tools.active() : null;
+    // O cabeçalho fixo mostra "Ferramentas — <ferramenta aberta>".
+    if (activeMainTab === 'ferramentas') GDC.ui.header.setSubtitle(GDC.ui.tools.activeLabel());
     document.querySelectorAll('[data-tool-open]').forEach(function (b) {
       if (b.getAttribute('data-tool-open') === key) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
@@ -768,7 +770,7 @@
       '      <div class="mb-8 text-center">' +
       '        <div class="hero-badge">' + GDC.icon('file-text', { size: 14, className: 'text-amber-400' }) + 'Documento de design</div>' +
       '        <h2 class="font-display text-3xl font-bold text-primary">GDC &amp; GDD</h2>' +
-      '        <p class="mt-2 text-secondary">Preencha as fichas do projeto — o documento de design é gerado ao lado, em tempo real.</p>' +
+      '        <p class="mt-2 text-secondary">Preencha as fichas com as informações do seu projeto, o documento de design é gerado ao lado, em tempo real.</p>' +
       '      </div>' +
       '      <div class="builder-toolbar">' +
       '        <button type="button" id="gdc-toggle-templates" class="btn-ghost py-2 text-xs">' + GDC.icon('sparkles', { size: 14, className: 'text-amber-400' }) + 'Usar um template</button>' +
@@ -791,7 +793,7 @@
       '        </div>' +
       '      </div>' +
       '      <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '        <p><strong>Como funciona:</strong> o GDC (fichas ao lado) e o GDD (documento gerado) ficam sempre sincronizados — qualquer alteração nas fichas atualiza o documento em tempo real, sem precisar salvar nada. Use "Usar um template" para começar com uma estrutura pronta, e "Salvar como JSON" para guardar ou transferir o projeto.</p>' +
+      '        <p><strong>Como funciona:</strong> o GDC (fichas ao lado) e o GDD (documento gerado) ficam sempre sincronizados. Qualquer alteração nas fichas atualiza o documento em tempo real, o salvamento é automático. Use "Usar um template" para começar com uma estrutura pronta, e "Salvar como JSON" para guardar ou transferir o projeto.</p>' +
       '      </div>' +
       '    </section>' +
       '  </div>' +

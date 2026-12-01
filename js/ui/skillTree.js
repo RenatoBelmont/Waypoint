@@ -674,7 +674,7 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('workflow', { size: 14, className: 'text-emerald-400' }) + 'Design de progressão</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Árvore de Habilidades</h2>' +
-      '    <p class="mt-2 text-secondary">Planeje habilidades, upgrades e talentos com pré-requisitos — a árvore se organiza sozinha em camadas conforme você conecta os nós.</p>' +
+      '    <p class="mt-2 text-secondary">Organize habilidades, upgrades e talentos em uma árvore de pré-requisitos. Conecte os nós e deixe o Waypoint distribuir tudo automaticamente em camadas.</p>' +
       '  </div>' +
       '  <div class="skilltree-stage wp-stage" id="skilltree-stage">' +
       '    <div class="mural-toolbar-card wp-stage-bar" id="skilltree-toolbar" role="toolbar" aria-label="Ferramentas da árvore de habilidades">' +

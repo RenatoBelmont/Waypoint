@@ -150,7 +150,7 @@
     return (
       '<div class="card-surface art-palette' + (highlightId === p.id ? ' art-highlight' : '') + '" data-palette="' + escapeHtml(p.id) + '">' +
       '  <div class="art-card-head">' +
-      '    <input type="text" class="art-title-input" data-apf="name" value="' + escapeHtml(p.name) + '" placeholder="Nome da paleta (ex.: Domo)" />' +
+      '    <input type="text" class="art-title-input" data-apf="name" value="' + escapeHtml(p.name) + '" placeholder="Nome da paleta (ex.: Floresta sombria)" />' +
       '    <button type="button" class="wp-icon-btn" data-aa="palette-copy" title="Copiar cores (hex)">' + GDC.icon('copy', { size: 13 }) + '</button>' +
       '    <button type="button" class="wp-icon-btn" data-aa="palette-dup" title="Duplicar paleta">' + GDC.icon('layers', { size: 13 }) + '</button>' +
       '    <button type="button" class="wp-icon-btn" data-aa="palette-remove" title="Excluir paleta">' + GDC.icon('trash-2', { size: 13 }) + '</button>' +
@@ -158,7 +158,7 @@
       '  <div class="art-swatches">' + colors +
       '    <button type="button" class="art-swatch-add" data-aa="color-add" title="Adicionar cor">' + GDC.icon('plus', { size: 16 }) + '</button>' +
       '  </div>' +
-      '  <textarea class="input-field resize-y py-1.5 text-xs" rows="2" data-apf="notes" placeholder="Onde e como usar (ex.: interior do Domo — limpo, científico, silencioso)">' + escapeHtml(p.notes) + '</textarea>' +
+      '  <textarea class="input-field resize-y py-1.5 text-xs" rows="2" data-apf="notes" placeholder="Onde e como usar (ex.: interior do castelo — frio, silencioso, pouca luz)">' + escapeHtml(p.notes) + '</textarea>' +
       '  <div class="quest-field-row"><span class="quest-field-label">Usada em (Codex)</span>' + codexLinksMarkup(p.codexIds) + '</div>' +
       '</div>'
     );
@@ -189,7 +189,7 @@
       '<div class="card-surface quest-card quest-card-expanded' + (highlightId === s.id ? ' art-highlight' : '') + '" data-style="' + escapeHtml(s.id) + '">' + head +
       '  <div class="quest-card-body">' +
       '    <div class="quest-field-grid quest-field-grid-2">' +
-      '      <div class="quest-field-row"><label class="quest-field-label">Nome</label><input type="text" class="input-field py-1.5 text-xs" data-asf="name" value="' + escapeHtml(s.name) + '" placeholder="Ex.: Tecnologia Solaria" /></div>' +
+      '      <div class="quest-field-row"><label class="quest-field-label">Nome</label><input type="text" class="input-field py-1.5 text-xs" data-asf="name" value="' + escapeHtml(s.name) + '" placeholder="Ex.: Arquitetura élfica" /></div>' +
       '      <div class="quest-field-row"><label class="quest-field-label">Paleta</label><select class="input-field py-1.5 text-xs" data-asf="paletteId">' + palOpts + '</select>' + (pal ? swatchStrip(pal) : '') + '</div>' +
       '    </div>' +
       '    <div class="quest-field-row"><label class="quest-field-label">Conceito</label><textarea class="input-field resize-y py-1.5 text-xs" rows="2" data-asf="concept" placeholder="A ideia em uma ou duas frases (ex.: poderosa, porém pesada, industrial e analógica)">' + escapeHtml(s.concept) + '</textarea></div>' +
@@ -219,8 +219,8 @@
 
   function overviewMarkup() {
     var body = overviewEditing
-      ? '<textarea class="input-field resize-y text-sm" rows="6" data-aof="overview" placeholder="Estilo geral (ex.: 3D cartoon), contrastes centrais (Domo limpo × ruínas industriais), referências...">' + escapeHtml(art.overview) + '</textarea>'
-      : (art.overview.trim() ? GDC.renderMarkdown(art.overview, 'codex-read-md') : '<p class="text-xs text-muted">Descreva o estilo visual geral do jogo — clique no lápis.</p>');
+      ? '<textarea class="input-field resize-y text-sm" rows="6" data-aof="overview" placeholder="Estilo geral (ex.: 3D cartoon), contrastes centrais (cidade limpa × ruínas abandonadas), referências...">' + escapeHtml(art.overview) + '</textarea>'
+      : (art.overview.trim() ? GDC.renderMarkdown(art.overview, 'codex-read-md') : '<p class="text-xs text-muted">Clique no ícone do lápis para descrever o estilo visual geral do jogo.</p>');
     return (
       '<div class="card-surface art-overview">' +
       '  <div class="art-card-head"><h3 class="font-display text-sm font-bold text-primary flex-1">Visão geral</h3>' +
@@ -418,6 +418,37 @@
     setTimeout(function () { if (highlightId === id) { highlightId = null; var h = root.querySelector('.art-highlight'); if (h) h.classList.remove('art-highlight'); } }, 1800);
   }
 
+  // "Como funciona" em páginas (o texto ficou longo): uma ideia por página, trocadas por ‹ ›.
+  var HELP_PAGES = [
+    'Cada paleta reúne cores com nome, código HEX e função, como Base, Destaque, Sombra, Luz e Interface. Clique em uma cor para editar.',
+    'Os estilos organizam o conceito visual, elementos, materiais e regras do que fazer ou evitar. Cada estilo pode ter uma paleta associada e imagens de referência.',
+    'Você pode vincular paletas e estilos às entradas do Codex para que apareçam junto às informações correspondentes.',
+    'A seção Consistência ajuda a identificar cores muito parecidas entre paletas, baixo contraste entre Interface e Base e estilos sem uma paleta associada.',
+    'Para reunir referências livremente e montar moodboards, use o Mural.',
+  ];
+  var helpPage = 0;
+
+  function helpPagerMarkup() {
+    return '  <div class="tab-help-note help-pager">' + GDC.icon('info', { size: 16 }) +
+      '    <p class="help-pager-text"><strong>Como funciona:</strong> <span data-help-text></span></p>' +
+      '    <div class="help-pager-nav">' +
+      '      <button type="button" class="help-pager-btn" data-help-step="-1" aria-label="Página anterior">' + GDC.icon('chevron-left', { size: 16 }) + '</button>' +
+      '      <span class="help-pager-count" data-help-count aria-live="polite"></span>' +
+      '      <button type="button" class="help-pager-btn" data-help-step="1" aria-label="Próxima página">' + GDC.icon('chevron-right', { size: 16 }) + '</button>' +
+      '    </div>' +
+      '  </div>';
+  }
+
+  function showHelpPage(i) {
+    helpPage = Math.max(0, Math.min(HELP_PAGES.length - 1, i));
+    var box = root.querySelector('.help-pager');
+    if (!box) return;
+    box.querySelector('[data-help-text]').textContent = HELP_PAGES[helpPage];
+    box.querySelector('[data-help-count]').textContent = (helpPage + 1) + ' de ' + HELP_PAGES.length;
+    box.querySelector('[data-help-step="-1"]').disabled = helpPage === 0;
+    box.querySelector('[data-help-step="1"]').disabled = helpPage === HELP_PAGES.length - 1;
+  }
+
   function mount(container, opts) {
     root = container;
     art = opts.art;
@@ -429,14 +460,17 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('palette', { size: 14, className: 'text-pink-400' }) + 'Consistência visual</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Direção de arte</h2>' +
-      '    <p class="mt-2 text-secondary">Paletas e estilos estruturados, ligados ao Codex — pra que cada ambiente, personagem e tecnologia siga as mesmas regras.</p>' +
+      '    <p class="mt-2 text-secondary">Defina paletas de cores e estilos visuais para manter personagens, ambientes e tecnologias com a mesma identidade. Conecte suas referências ao Codex para manter tudo organizado.</p>' +
       '  </div>' +
       '  <div id="art-body" class="art-body"></div>' +
-      '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> cada paleta tem cores com nome, hex e papel (Base, Destaque, Sombra, Luz, Interface...) — clique numa cor pra editar. Estilos reúnem conceito, elementos, materiais, regras de faça/evite, uma paleta e imagens de referência. Ligue paletas e estilos às entradas do Codex (ex.: paleta "Wastelands" no local Wastelands) e elas aparecem na leitura da entrada. "Consistência" aponta cores quase iguais em paletas diferentes, contraste fraco entre Interface e Base e estilos sem paleta. Pra moodboard livre, use o Mural.</p>' +
-      '  </div>' +
+      helpPagerMarkup() +
       '</section>';
     root.addEventListener('click', onClick);
+    root.querySelector('.help-pager').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-help-step]');
+      if (b) showHelpPage(helpPage + Number(b.getAttribute('data-help-step')));
+    });
+    showHelpPage(0);
     root.addEventListener('input', onInput);
     root.addEventListener('change', onChangeEvt);
     root.addEventListener('dragover', function (e) { if (e.target.closest('.art-refs')) e.preventDefault(); });

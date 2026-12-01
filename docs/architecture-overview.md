@@ -214,7 +214,11 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   descrições e ajudas das ferramentas, e o "Como funciona" de Kanban, Mural, Habilidades, Codex, Notas e Saúde. v3.21.2: a
   sub-lista recolhe pela seta ao lado de "Ferramentas" (`[data-tools-nav-toggle]`, como as seções da barra lateral do Claude;
   localStorage `gdc:toolsNavOpen`, aberta por padrão); recolhida, mostra só a ferramenta aberta (e nada fora da aba). No trilho
-  só de ícones e no celular a seta não aparece e a lista fica sempre inteira.
+  só de ícones e no celular a seta não aparece e a lista fica sempre inteira. v3.22: o cabeçalho fixo mostra "Ferramentas — <ferramenta>"
+  (`GDC.ui.header.setSubtitle`, chamado em `markActiveTool`); o texto do topo da página é o `intro` de cada ferramenta
+  (`#gdc-tools-intro`; sem `intro`, o texto geral). Rodapé novo; 2ª rodada da planilha de textos (aberturas das abas, Codex
+  vazio, GDC); exemplos de projeto próprio tirados da Direção de arte (placeholders genéricos); o "Como funciona" da Direção
+  de arte virou páginas com ‹ › (`HELP_PAGES`, `.help-pager`).
 - **Ferramentas**: XP Balancer, Loot Simulator, Economy Simulator, Combat Balance, Quest Designer,
   Designer de Cartas (editor de cartas estilo Canva com camadas, templates, export PNG/PDF/impressão),
   Diálogos, e para boardgame Calculadora de Probabilidade e Balanceador de Baralho.

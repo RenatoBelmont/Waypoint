@@ -65,7 +65,7 @@
       '    <div class="mb-4 flex items-center justify-between">' +
       '      <div>' +
       '        <h2 class="panel-title-sm">Fichas do GDC</h2>' +
-      '        <p class="text-xs text-muted">Preencha cada seção — o GDD é atualizado em tempo real na aba ao lado.</p>' +
+      '        <p class="text-xs text-muted">Preencha cada seção, o GDD é atualizado em tempo real na aba ao lado.</p>' +
       '        <button type="button" class="btn-ghost mt-2 py-1 text-xs" data-gl="toggle-edit">' + GDC.icon('settings-2', { size: 12 }) + 'Personalizar seções</button>' +
       '      </div>' +
       '      <div class="text-right">' +

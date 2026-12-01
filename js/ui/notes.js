@@ -286,7 +286,7 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('sticky-note', { size: 14, className: 'text-fuchsia-400' }) + 'Rascunhos e ideias soltas</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Notas</h2>' +
-      '    <p class="mt-2 text-secondary">Anotações livres em Markdown — sem estrutura fixa, sem compromisso.</p>' +
+      '    <p class="mt-2 text-secondary">Um espaço para registrar ideias, rascunhos e referências em Markdown. Sem modelos fixos, escreva e organize como preferir.</p>' +
       '  </div>' +
       '  <div class="notes-layout">' +
       '    <div id="notes-sidebar"></div>' +

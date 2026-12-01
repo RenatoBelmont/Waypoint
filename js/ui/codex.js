@@ -678,7 +678,7 @@
     return (
       '<div class="codex-empty-state">' +
       '  <p class="codex-empty-state-title">Nenhum tipo criado ainda</p>' +
-      '  <p class="codex-empty-state-sub">Um tipo é uma categoria — Personagem, Local, Boss... com os campos que você quiser. Comece do zero ou use um conjunto pronto pra editar depois.</p>' +
+      '  <p class="codex-empty-state-sub">Tipos definem como você organiza as informações do seu universo. Crie categorias como Personagem, Local ou Boss e escolha os campos de cada uma. Você pode começar do zero ou usar um modelo pronto e adaptá-lo ao seu projeto.</p>' +
       '  <div class="flex items-center justify-center gap-2 mt-3">' +
       '    <button type="button" class="btn-ghost py-1.5 text-xs" data-action="open-type-manager">' + GDC.icon('plus', { size: 13 }) + 'Novo tipo em branco</button>' +
       '    <button type="button" class="btn-primary py-1.5 text-xs" data-action="use-suggested-types">' + GDC.icon('sparkles', { size: 13 }) + 'Usar conjunto sugerido</button>' +
@@ -730,7 +730,7 @@
     var bar = total ? filterBarMarkup(total, list.length) : '';
     if (list.length === 0) {
       var narrowed = searchQuery.trim() || Object.keys(activeFiltersFor(activeTypeId)).length;
-      return summary + bar + '<p class="codex-empty">' + (narrowed ? 'Nenhuma entrada encontrada com essa busca/filtro.' : 'Nenhuma entrada ainda — clique em "Nova entrada" para criar a primeira.') + '</p>';
+      return summary + bar + '<p class="codex-empty">' + (narrowed ? 'Nenhuma entrada encontrada com essa busca/filtro.' : 'Nenhuma entrada por aqui. Clique em "Nova entrada" para criar a primeira.') + '</p>';
     }
     var tlType = activeTypeId !== 'all' ? typeById(activeTypeId) : null;
     if (tlType && viewByType[activeTypeId] === 'timeline' && numberFields(tlType).length) {
@@ -929,7 +929,7 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('book-open', { size: 14, className: 'text-fuchsia-400' }) + 'Referência do projeto</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Codex</h2>' +
-      '    <p class="mt-2 text-secondary">Personagens, locais, mecânicas e tudo mais que dá corpo ao seu mundo — em fichas ligadas entre si.</p>' +
+      '    <p class="mt-2 text-secondary">Organize personagens, lugares, mecânicas e tudo que faz parte do seu universo em fichas interligadas.</p>' +
       '  </div>' +
       '  <div id="codex-toolbar"></div>' +
       '  <div class="codex-layout" id="codex-layout">' +

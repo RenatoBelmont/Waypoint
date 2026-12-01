@@ -455,7 +455,7 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('activity', { size: 14, className: 'text-emerald-400' }) + 'Visão geral</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Saúde do Projeto</h2>' +
-      '    <p class="mt-2 text-secondary">Um retrato rápido de onde seu projeto está — progresso do GDC/GDD, marcos do Kanban e o uso de armazenamento das imagens do projeto.</p>' +
+      '    <p class="mt-2 text-secondary">Acompanhe o andamento do projeto em um só lugar. Veja o progresso do GDC/GDD, os marcos do Kanban, as próximas tarefas e o espaço ocupado pelas imagens.</p>' +
       '  </div>' +
       '  <div id="gdc-health-body"></div>' +
       '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +

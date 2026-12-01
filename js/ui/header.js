@@ -188,6 +188,18 @@
     moreBtn.classList.toggle('rail-more-current', idx >= 4);
   }
 
+  /** Complemento do título (ex.: "Ferramentas — Designer de Cartas"); vazio remove. */
+  function setSubtitle(text) {
+    if (!titleEl) return;
+    var old = titleEl.querySelector('.page-title-sub');
+    if (old) old.remove();
+    if (!text) return;
+    var span = document.createElement('span');
+    span.className = 'page-title-sub';
+    span.textContent = ' — ' + text;
+    titleEl.appendChild(span);
+  }
+
   function setStatus(status) {
     localStatus = status;
     if (status === 'saved') lastSavedAt = Date.now();
@@ -201,5 +213,5 @@
     if (statusEl) statusEl.innerHTML = statusMarkup();
   }
 
-  GDC.ui.header = { MARK_SVG: MARK_SVG, mount: mount, setStatus: setStatus, setCloudStatus: setCloudStatus, setTheme: setTheme, setPage: setPage };
+  GDC.ui.header = { MARK_SVG: MARK_SVG, mount: mount, setStatus: setStatus, setCloudStatus: setCloudStatus, setTheme: setTheme, setPage: setPage, setSubtitle: setSubtitle };
 }(window));

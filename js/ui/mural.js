@@ -1789,7 +1789,7 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('layout-dashboard', { size: 14, className: 'text-fuchsia-400' }) + 'Quadro de referências</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Mural</h2>' +
-      '    <p class="mt-2 text-secondary">Post-its, imagens, fluxogramas com templates prontos e desenho livre à mão — um quadro completo pra organizar ideias e a lógica do jogo visualmente.</p>' +
+      '    <p class="mt-2 text-secondary">Post-its, imagens, fluxogramas e desenho livre em um quadro para organizar ideias, conectar conceitos e planejar a lógica do jogo visualmente.</p>' +
       '  </div>' +
       // Tudo que precisa continuar visível/funcional em tela cheia mora dentro de #mural-stage — o
       // navegador só renderiza descendentes do elemento em fullscreen (pedido do Renato: "que o card

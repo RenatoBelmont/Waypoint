@@ -1045,7 +1045,7 @@
       '  <div class="mb-8 text-center">' +
       '    <div class="hero-badge">' + GDC.icon('trello', { size: 14, className: 'text-emerald-400' }) + 'Kanban</div>' +
       '    <h2 class="font-display text-3xl font-bold text-primary">Organize as tarefas do projeto</h2>' +
-      '    <p class="mt-2 text-secondary">Categorias, etapas do projeto, prioridades, capa de imagem e filtros — um quadro completo, sem perder a simplicidade de times pequenos e devs indie.</p>' +
+      '    <p class="mt-2 text-secondary">Organize tarefas por categorias, etapas e prioridades. Adicione capas, filtre o quadro e acompanhe o desenvolvimento do jogo sem complicar o fluxo de trabalho.</p>' +
       '  </div>' +
       // Barra única no padrão das outras abas (Codex, GDC): filtros à esquerda, ações à direita.
       '  <div class="kanban-toolbar">' +
