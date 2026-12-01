@@ -62,22 +62,6 @@
     return defs.some(function (d) { return d.key === key; }) ? key : (defs[0] && defs[0].key);
   }
 
-  // Texto da seção e "Como funciona" ficam recolhidos atrás da seta do cabeçalho da ferramenta
-  // (antes repetiam em toda ferramenta). Aberto/fechado é preferência de interface (localStorage).
-  var INTRO = 'Utilitários para apoiar decisões do game design. Ferramentas para criar, testar e ajustar os sistemas do jogo.';
-  var HELP_KEY = 'gdc:toolHelpOpen';
-  var helpOpen = false;
-  try { helpOpen = localStorage.getItem(HELP_KEY) === '1'; } catch (e) { /* sem storage */ }
-
-  function toggleHelp(btn) {
-    helpOpen = !helpOpen;
-    try { localStorage.setItem(HELP_KEY, helpOpen ? '1' : '0'); } catch (e) { /* sem storage */ }
-    var box = root.querySelector('#gdc-tool-help');
-    if (box) box.hidden = !helpOpen;
-    btn.setAttribute('aria-expanded', String(helpOpen));
-    btn.title = helpOpen ? 'Recolher explicação' : 'Como funciona';
-  }
-
   function render() {
     var wrap = root.querySelector('#gdc-tools-list');
     var defs = toolDefsForType(activeProjectType);
@@ -95,16 +79,11 @@
       '        <h3 class="font-display text-sm font-bold text-primary">' + escapeHtml(tool.label) + '</h3>' +
       '        <p class="mt-0.5 text-xs text-muted">' + escapeHtml(tool.description) + '</p>' +
       '      </div>' +
-      '      <button type="button" class="tool-help-toggle" data-tool-help aria-expanded="' + helpOpen + '" aria-controls="gdc-tool-help" title="' + (helpOpen ? 'Recolher explicação' : 'Como funciona') + '">' +
-      GDC.icon('chevron-down', { size: 18 }) + '</button>' +
-      '    </div>' +
-      '    <div class="tool-help" id="gdc-tool-help"' + (helpOpen ? '' : ' hidden') + '>' +
-      '      <p class="tool-help-intro">' + escapeHtml(INTRO) + '</p>' +
-      '      <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '        <p><strong>Como funciona:</strong> ' + escapeHtml(tool.note) + '</p>' +
-      '      </div>' +
       '    </div>' +
       '    <div class="tool-panel-body" data-tool-body="' + tool.key + '"></div>' +
+      '  </div>' +
+      '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
+      '    <p><strong>Como funciona:</strong> ' + escapeHtml(tool.note) + '</p>' +
       '  </div>' +
       '</div>';
 
@@ -140,12 +119,13 @@
     onToolChange = opts.onToolChange;
     activeProjectType = opts.projectType;
     onOpen = opts.onOpen;
-    root.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-tool-help]');
-      if (b && root.contains(b)) toggleHelp(b);
-    });
     root.innerHTML =
       '<section id="ferramentas" class="builder-section">' +
+      '  <div class="mb-8 text-center">' +
+      '    <div class="hero-badge">' + GDC.icon('wrench', { size: 14, className: 'text-blue-400' }) + 'Design &amp; Balanceamento</div>' +
+      '    <h2 class="font-display text-3xl font-bold text-primary">Ferramentas</h2>' +
+      '    <p class="mt-2 text-secondary">Utilitários para apoiar decisões do game design. Ferramentas para criar, testar e ajustar os sistemas do jogo.</p>' +
+      '  </div>' +
       '  <div class="tools-grid" id="gdc-tools-list"></div>' +
       '</section>';
 

@@ -689,11 +689,29 @@
   // A Árvore de Habilidades é uma ferramenta de progressão de jogo digital (nível, XP, desbloqueios)
   // sem equivalente natural num boardgame — some da navegação pra esses projetos em vez de ficar
   // como uma aba vazia sem sentido.
+  // A sub-lista recolhe pela seta ao lado de "Ferramentas", como as seções da barra lateral do
+  // Claude: recolhida, mostra só a ferramenta aberta. Aberta/recolhida fica no localStorage.
+  var TOOLS_NAV_KEY = 'gdc:toolsNavOpen';
+  function toolsNavOpen() {
+    try { return localStorage.getItem(TOOLS_NAV_KEY) !== '0'; } catch (e) { return true; }
+  }
+  function toggleToolsNav(btn) {
+    var open = btn.getAttribute('aria-expanded') !== 'true';
+    try { localStorage.setItem(TOOLS_NAV_KEY, open ? '1' : '0'); } catch (e) { /* sem storage */ }
+    btn.setAttribute('aria-expanded', String(open));
+    btn.title = open ? 'Recolher ferramentas' : 'Mostrar ferramentas';
+    var list = document.getElementById('gdc-rail-tools');
+    if (list) list.classList.toggle('rail-sub-collapsed', !open);
+  }
+
   // Cada ferramenta vira um item próprio, recuado sob "Ferramentas" no trilho (antes eram abas
   // dentro da página). Os itens não têm .main-tab-btn: não contam nas 4 abas da barra do celular.
   function toolsSubMarkup(projectType) {
     var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-    return '<div class="rail-sub" role="group" aria-label="Ferramentas">' +
+    var open = toolsNavOpen();
+    return '<button type="button" class="rail-sub-toggle" data-tools-nav-toggle aria-expanded="' + open + '" aria-controls="gdc-rail-tools" title="' + (open ? 'Recolher ferramentas' : 'Mostrar ferramentas') + '">' +
+      GDC.icon('chevron-right', { size: 16 }) + '</button>' +
+      '<div class="rail-sub' + (open ? '' : ' rail-sub-collapsed') + '" id="gdc-rail-tools" role="group" aria-label="Ferramentas">' +
       GDC.ui.tools.defsFor(projectType).map(function (t) {
         return '<button type="button" class="nav-item nav-sub" data-tool-open="' + t.key + '" data-label="' + esc(t.label) + '" title="' + esc(t.label + ' — ' + t.description) + '">' +
           GDC.icon(t.icon, { size: 16 }) + '<span class="nav-label">' + esc(t.label) + '</span></button>';
@@ -832,6 +850,9 @@
   function bindTabEvents() {
     document.querySelectorAll('[data-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () { switchMainTab(btn.getAttribute('data-tab')); });
+    });
+    document.querySelectorAll('[data-tools-nav-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function () { toggleToolsNav(btn); });
     });
     document.querySelectorAll('[data-tool-open]').forEach(function (btn) {
       btn.addEventListener('click', function () {

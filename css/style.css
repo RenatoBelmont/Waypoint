@@ -514,6 +514,14 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .nav-sub .nav-label { overflow: hidden; text-overflow: ellipsis; }
 /* Com uma ferramenta marcada, o pai "Ferramentas" fica só em negrito (o destaque vai na ferramenta). */
 .main-tab-btn[data-tab="ferramentas"][aria-current="page"] { background-color: transparent; }
+/* Seta de recolher: fica por cima da ponta direita da linha "Ferramentas" (irmã dela, não filha). */
+.rail-sub-toggle { position: relative; z-index: 1; align-self: flex-end; display: grid; place-items: center; width: 32px; height: 32px; margin: -38px 6px 4px; border-radius: var(--r-sm, 8px); color: var(--ink-3); transition: background-color .15s, color .15s; }
+.rail-sub-toggle:hover { background-color: var(--srf-2); color: var(--ink); }
+.rail-sub-toggle svg { transition: transform .2s; }
+.rail-sub-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+/* Recolhida: só a ferramenta aberta continua à vista (some de vez fora da aba Ferramentas). */
+.rail-sub-collapsed .nav-sub:not([aria-current]) { display: none; }
+.rail-sub-collapsed:not(:has(.nav-sub[aria-current])) { display: none; }
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
 .rail-more, .rail-sheet { display: none; }
 /* Bolinha de aviso na aba (ex.: Saúde): some/aparece pelo atributo "hidden" nativo. */
@@ -817,14 +825,6 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .tool-column .tab-help-note { margin: auto 0 0; }
 .tool-panel { padding: 1.25rem; }
 .tool-panel-header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
-.tool-help-toggle { flex-shrink: 0; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md); color: var(--ink-3); transition: background-color .15s, color .15s; }
-.tool-help-toggle:hover { background-color: var(--srf-2); color: var(--ink); }
-.tool-help-toggle svg { transition: transform .2s; }
-.tool-help-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.tool-help { margin: -.25rem 0 1rem; }
-.tool-help[hidden] { display: none; }
-.tool-help-intro { margin-bottom: 8px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
-.tool-help .tab-help-note { margin: 0; }
 .tool-icon-wrap { display: flex; height: 2.25rem; width: 2.25rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: .5rem; }
 .tool-panel-body { border-top: 1px solid rgb(var(--border-default)); padding-top: 1rem; }
 .xp-chart-track { display: flex; height: 10rem; align-items: flex-end; gap: .25rem; }
@@ -2559,6 +2559,8 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
   .tab-notify-dot { left: auto; right: 12px; }
   .rail-sub { margin-left: 0; padding-left: 0; border-left: 0; padding-top: 2px; border-top: 1px dashed var(--line); }
   .rail .nav-item.nav-sub { padding: 6px; }
+  .rail-sub-toggle { display: none; }
+  .rail-sub.rail-sub-collapsed, .rail-sub-collapsed .nav-sub { display: flex; }
 }
 /* Celular: trilho vira barra inferior com 4 abas + "Mais" */
 @media (max-width: 639px) {
@@ -2574,7 +2576,7 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
   .rail .nav-item { flex: 1 1 0; min-width: 0; min-height: 52px; margin: 6px 0; flex-direction: column; gap: 2px; justify-content: center; padding: 4px 2px; font-size: 11.5px; text-align: center; }
   .rail .nav-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .rail .nav .main-tab-btn:nth-child(n+5) { display: none; }
-  .rail .rail-sub { display: none; }
+  .rail .rail-sub, .rail .rail-sub-toggle { display: none; }
   .rail .rail-sheet .nav-item.nav-sub { min-height: 38px; padding-left: 32px; font-size: 14px; }
   .rail-more { display: flex; }
   .rail-more-current { background-color: var(--acc-soft); color: var(--ink); }
