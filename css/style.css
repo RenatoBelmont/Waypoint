@@ -507,6 +507,13 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .nav-item:hover { background-color: var(--srf-2); color: var(--ink); }
 .nav-item[aria-current="page"] { background-color: var(--acc-soft); color: var(--ink); font-weight: 600; }
 .nav-item[aria-current="page"] svg { color: var(--acc); }
+/* Sub-lista de Ferramentas: uma entrada por ferramenta, recuada com uma guia vertical. */
+.rail-sub { display: flex; flex-direction: column; gap: 1px; margin: 0 0 4px 19px; padding-left: 8px; border-left: 1px solid var(--line); }
+.nav-item.nav-sub { min-height: 34px; padding: 6px 10px; gap: 10px; font-size: 13.5px; }
+.nav-item.nav-sub svg { width: 16px; height: 16px; }
+.nav-sub .nav-label { overflow: hidden; text-overflow: ellipsis; }
+/* Com uma ferramenta marcada, o pai "Ferramentas" fica só em negrito (o destaque vai na ferramenta). */
+.main-tab-btn[data-tab="ferramentas"][aria-current="page"] { background-color: transparent; }
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
 .rail-more, .rail-sheet { display: none; }
 /* Bolinha de aviso na aba (ex.: Saúde): some/aparece pelo atributo "hidden" nativo. */
@@ -2542,6 +2549,8 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
   .rail-group, .rail .nav, .rail-foot { width: 100%; }
   .rail .nav-item { justify-content: center; padding: 8px; }
   .tab-notify-dot { left: auto; right: 12px; }
+  .rail-sub { margin-left: 0; padding-left: 0; border-left: 0; padding-top: 2px; border-top: 1px dashed var(--line); }
+  .rail .nav-item.nav-sub { padding: 6px; }
 }
 /* Celular: trilho vira barra inferior com 4 abas + "Mais" */
 @media (max-width: 639px) {
@@ -2557,6 +2566,8 @@ kbd { display: inline-block; padding: 0 .3rem; border-radius: .25rem; border: 1p
   .rail .nav-item { flex: 1 1 0; min-width: 0; min-height: 52px; margin: 6px 0; flex-direction: column; gap: 2px; justify-content: center; padding: 4px 2px; font-size: 11.5px; text-align: center; }
   .rail .nav-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .rail .nav .main-tab-btn:nth-child(n+5) { display: none; }
+  .rail .rail-sub { display: none; }
+  .rail .rail-sheet .nav-item.nav-sub { min-height: 38px; padding-left: 32px; font-size: 14px; }
   .rail-more { display: flex; }
   .rail-more-current { background-color: var(--acc-soft); color: var(--ink); }
   .rail-more-current svg { color: var(--acc); }

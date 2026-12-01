@@ -5,7 +5,7 @@
   var GDC = global.GDC = global.GDC || {};
   GDC.ui = GDC.ui || {};
 
-  var root, toolsState, skillTreeRef, codexRef, onGotoCodexEntry, onToolChange, openTool, activeProjectType;
+  var root, toolsState, skillTreeRef, codexRef, onGotoCodexEntry, onToolChange, onOpen, openTool, activeProjectType;
 
   // `types: null` (ausente) = disponível pra qualquer tipo de projeto. Uma lista restringe a
   // ferramenta àqueles tipos — assim XP Balancer/Loot Simulator/etc. (pensadas pra progressão e
@@ -51,9 +51,9 @@
     });
   }
 
-  // Sub-abas: uma ferramenta por vez, com o espaço todo — antes era uma grade com todas empilhadas,
-  // e usar a última exigia rolar por todas as outras. A ferramenta aberta é lembrada por tipo de
-  // projeto (preferência de interface, fica no localStorage, não no documento).
+  // Uma ferramenta por vez, com o espaço todo. A escolha fica na sub-lista de "Ferramentas" do
+  // trilho lateral (app.js, tabsMarkup) — antes eram abas no topo da página. A ferramenta aberta é
+  // lembrada por tipo de projeto (preferência de interface, fica no localStorage, não no documento).
   var ACTIVE_TOOL_KEY = 'gdc:activeTool:';
 
   function readActiveTool(defs) {
@@ -62,21 +62,12 @@
     return defs.some(function (d) { return d.key === key; }) ? key : (defs[0] && defs[0].key);
   }
 
-  function renderTabs(defs, activeKey) {
-    var tabsEl = root.querySelector('#gdc-tools-tabs');
-    tabsEl.innerHTML = defs.map(function (tool) {
-      var on = tool.key === activeKey;
-      return '<button type="button" class="tools-tab' + (on ? ' tools-tab-active' : '') + '" data-tool-tab="' + tool.key + '" role="tab" aria-selected="' + on + '" title="' + escapeHtml(tool.description) + '">' +
-        '<span class="tools-tab-icon">' + GDC.icon(tool.icon, { size: 15 }) + '</span>' + escapeHtml(tool.label) + '</button>';
-    }).join('');
-  }
-
   function render() {
     var wrap = root.querySelector('#gdc-tools-list');
     var defs = toolDefsForType(activeProjectType);
     var activeKey = readActiveTool(defs);
     openTool = activeKey;
-    renderTabs(defs, activeKey);
+    if (onOpen) onOpen(activeKey);
     var tool = defs.filter(function (d) { return d.key === activeKey; })[0];
     if (!tool) { wrap.innerHTML = ''; return; }
     wrap.innerHTML =
@@ -127,11 +118,7 @@
     onGotoCodexEntry = opts.onGotoCodexEntry;
     onToolChange = opts.onToolChange;
     activeProjectType = opts.projectType;
-
-    root.addEventListener('click', function (e) {
-      var tab = e.target.closest('[data-tool-tab]');
-      if (tab && root.contains(tab)) open(tab.getAttribute('data-tool-tab'));
-    });
+    onOpen = opts.onOpen;
     root.innerHTML =
       '<section id="ferramentas" class="builder-section">' +
       '  <div class="mb-8 text-center">' +
@@ -139,7 +126,6 @@
       '    <h2 class="font-display text-3xl font-bold text-primary">Ferramentas</h2>' +
       '    <p class="mt-2 text-secondary">Utilitários rápidos para apoiar decisões de design — de calculadoras de balanceamento ao Quest Designer, pra montar as quests do jogo.</p>' +
       '  </div>' +
-      '  <div class="tools-tabs" id="gdc-tools-tabs" role="tablist" aria-label="Ferramentas"></div>' +
       '  <div class="tools-grid" id="gdc-tools-list"></div>' +
       '</section>';
 
@@ -154,5 +140,7 @@
     render();
   }
 
-  GDC.ui.tools = { mount: mount, reset: reset, open: open };
+  function active() { return openTool; }
+
+  GDC.ui.tools = { mount: mount, reset: reset, open: open, active: active, defsFor: toolDefsForType };
 }(window));

@@ -689,6 +689,26 @@
   // A Árvore de Habilidades é uma ferramenta de progressão de jogo digital (nível, XP, desbloqueios)
   // sem equivalente natural num boardgame — some da navegação pra esses projetos em vez de ficar
   // como uma aba vazia sem sentido.
+  // Cada ferramenta vira um item próprio, recuado sob "Ferramentas" no trilho (antes eram abas
+  // dentro da página). Os itens não têm .main-tab-btn: não contam nas 4 abas da barra do celular.
+  function toolsSubMarkup(projectType) {
+    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    return '<div class="rail-sub" role="group" aria-label="Ferramentas">' +
+      GDC.ui.tools.defsFor(projectType).map(function (t) {
+        return '<button type="button" class="nav-item nav-sub" data-tool-open="' + t.key + '" data-label="' + esc(t.label) + '" title="' + esc(t.label + ' — ' + t.description) + '">' +
+          GDC.icon(t.icon, { size: 16 }) + '<span class="nav-label">' + esc(t.label) + '</span></button>';
+      }).join('') + '</div>';
+  }
+
+  /** Marca no trilho a ferramenta aberta (só enquanto a aba Ferramentas está à vista). */
+  function markActiveTool() {
+    var key = activeMainTab === 'ferramentas' && GDC.ui.tools.active ? GDC.ui.tools.active() : null;
+    document.querySelectorAll('[data-tool-open]').forEach(function (b) {
+      if (b.getAttribute('data-tool-open') === key) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+  }
+
   function tabsMarkup(projectType) {
     var skilltreeTab = projectType === 'boardgame' ? '' :
       '  <button type="button" class="main-tab-btn" data-tab="skilltree">' + GDC.icon('workflow', { size: 18 }) + 'Habilidades</button>' +
@@ -707,6 +727,7 @@
       skilltreeTab +
       mapsTab +
       '  <button type="button" class="main-tab-btn" data-tab="ferramentas">' + GDC.icon('wrench', { size: 18 }) + 'Ferramentas</button>' +
+      toolsSubMarkup(projectType) +
       '  <button type="button" class="main-tab-btn" data-tab="saude">' + GDC.icon('activity', { size: 18 }) + 'Saúde<span class="tab-notify-dot" data-tab-notify="saude" title="Há avisos importantes na aba Saúde" hidden></span></button>' +
       '</nav>'
     );
@@ -796,6 +817,7 @@
     // as duas ficam em abas diferentes, editar um nó lá não re-renderiza o card daqui sozinho, então
     // atualiza aqui sempre que a pessoa troca pra essa aba (mesmo raciocínio do health.update acima).
     if (tab === 'ferramentas' && GDC.ui.economySimulator) GDC.ui.economySimulator.refreshSkillTree(state.doc.skillTree);
+    markActiveTool();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
@@ -810,6 +832,12 @@
   function bindTabEvents() {
     document.querySelectorAll('[data-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () { switchMainTab(btn.getAttribute('data-tab')); });
+    });
+    document.querySelectorAll('[data-tool-open]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        GDC.ui.tools.open(btn.getAttribute('data-tool-open'));
+        switchMainTab('ferramentas');
+      });
     });
     document.querySelectorAll('[data-tab-goto]').forEach(function (btn) {
       btn.addEventListener('click', function () { switchMainTab(btn.getAttribute('data-tab-goto')); });
@@ -943,6 +971,7 @@
       codex: state.doc.codex,
       onGotoCodexEntry: handleGotoCodexEntry,
       onToolChange: handleToolChange,
+      onOpen: markActiveTool,
       projectType: projectType,
     });
 

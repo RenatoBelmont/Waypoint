@@ -140,10 +140,21 @@
   function toggleSheet(open) {
     if (open) {
       var items = Array.prototype.slice.call(railEl.querySelectorAll('.rail-group .main-tab-btn')).slice(4);
-      sheetEl.innerHTML = items.map(function (b) {
-        return '<button type="button" class="nav-item" data-proxy=\'[data-tab="' + b.getAttribute('data-tab') + '"]\'' +
+      var sheetItem = function (b, proxy, sub) {
+        return '<button type="button" class="nav-item' + (sub ? ' nav-sub' : '') + '" data-proxy=\'' + proxy + '\'' +
           (b.getAttribute('aria-current') ? ' aria-current="page"' : '') + '>' +
           b.querySelector('svg').outerHTML + '<span class="nav-label">' + escapeHtml(b.getAttribute('data-label') || '') + '</span></button>';
+      };
+      sheetEl.innerHTML = items.map(function (b) {
+        var tab = b.getAttribute('data-tab');
+        var html = sheetItem(b, '[data-tab="' + tab + '"]');
+        // As ferramentas aparecem recuadas logo abaixo de "Ferramentas", como no trilho.
+        if (tab === 'ferramentas') {
+          railEl.querySelectorAll('.rail-group [data-tool-open]').forEach(function (s) {
+            html += sheetItem(s, '[data-tool-open="' + s.getAttribute('data-tool-open') + '"]', true);
+          });
+        }
+        return html;
       }).join('') +
         '<div class="rail-sheet-sep"></div>' +
         (onGotoProjects ? '<button type="button" class="nav-item" data-proxy="#gdc-goto-projects">' + GDC.icon('box', { size: 18 }) + '<span class="nav-label">Projetos</span></button>' : '') +

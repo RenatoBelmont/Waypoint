@@ -205,8 +205,11 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   `goto` (id de fala, 'end' ou '' = próxima). `analyze` indexa flags do projeto todo (avisa leitura
   positiva sem nenhuma definição, opção sem alvo, escolha sem opção); `simulate` roda com flags
   iniciais + escolhas feitas (guarda de 500 passos contra loop). Ambos expostos pra teste em Node.
-- **Ferramentas em sub-abas** (tools.js): Cartas, Diálogos e Quests sempre primeiro; uma ferramenta por vez (strip `[data-tool-tab]`), a aberta
-  é lembrada por tipo de projeto em localStorage `gdc:activeTool:<tipo>`; só a ativa é renderizada.
+- **Ferramentas como sub-lista do trilho** (v3.21; antes, sub-abas na página): cada ferramenta é um item recuado sob "Ferramentas"
+  (`toolsSubMarkup` em app.js, `[data-tool-open]`, lista de `GDC.ui.tools.defsFor(tipo)`); Cartas, Diálogos e Quests sempre primeiro; uma
+  ferramenta por vez, a aberta é lembrada por tipo de projeto em localStorage `gdc:activeTool:<tipo>` (clicar em "Ferramentas" reabre ela)
+  e marcada no trilho (`markActiveTool`, via `onOpen` de tools.js); só a ativa é renderizada. No trilho só de ícones a sub-lista vem
+  depois de um tracejado; no celular fica fora da barra inferior e aparece recuada na folha "Mais".
 - **Ferramentas**: XP Balancer, Loot Simulator, Economy Simulator, Combat Balance, Quest Designer,
   Designer de Cartas (editor de cartas estilo Canva com camadas, templates, export PNG/PDF/impressão),
   Diálogos, e para boardgame Calculadora de Probabilidade e Balanceador de Baralho.
