@@ -11,24 +11,24 @@
   // ferramenta àqueles tipos — assim XP Balancer/Loot Simulator/etc. (pensadas pra progressão e
   // economia de jogo digital) não aparecem num projeto de boardgame, e vice-versa.
   var TOOL_DEFS = [
-    { key: 'cardDesigner', label: 'Designer de Cartas', types: null, description: 'Desenhe o layout de uma carta e gere uma folha pronta pra imprimir com todas as cartas do baralho.', icon: 'square', color: '#ec4899',
-      note: 'Inspirado em ferramentas como o NanDeck, Tabletop Creator e Shuffle: defina o tamanho da carta e os campos (texto, imagem, ícones) uma vez, preencha uma linha de dados por carta na tabela, e "Gerar folha para impressão" tila todas as cartas em páginas prontas pra imprimir ou salvar como PDF pelo diálogo de impressão do navegador.' },
-    { key: 'xpBalancer', label: 'XP Balancer', types: ['jogo-digital'], description: 'Modele curvas de nível e visualize a progressão de experiência.', icon: 'trending-up', color: '#3b82f6',
-      note: 'Calcula a curva de experiência por nível a partir de uma fórmula exponencial (XP base × nível ^ expoente) — ajuste os valores para ver o total de XP e a progressão em tempo real.' },
-    { key: 'lootSimulator', label: 'Loot Simulator', types: ['jogo-digital'], description: 'Valide taxas de drop com simulação de Monte Carlo antes de lançar.', icon: 'dices', color: '#84cc16',
-      note: 'Roda uma simulação de Monte Carlo com as taxas de drop informadas, repetindo pelo número de simulações definido, para validar se as probabilidades fazem sentido antes de implementar no jogo.' },
-    { key: 'economySimulator', label: 'Economy Simulator', types: ['jogo-digital'], description: 'Projete o saldo de moeda do jogador por nível — fontes contra custos.', icon: 'sliders', color: '#f59e0b',
-      note: 'Puxa ao vivo as taxas do Loot Simulator (você só atribui um valor em moeda pra cada item) e o nível máximo do XP Balancer, soma fontes/custos manuais, e mostra o saldo acumulado nível a nível contra o custo total já calculado pela Árvore de Habilidades — pra ver em que nível o jogo já deu moeda suficiente pra desbloquear tudo.' },
-    { key: 'combatBalance', label: 'Combat Balance', types: ['jogo-digital'], description: 'Confira o ritmo de combate — golpes pra matar e pra morrer, por nível.', icon: 'crosshair', color: '#f43f5e',
-      note: 'Você define uma curva de poder do jogador (ataque e HP por nível, mesmo formato base × nível ^ expoente do XP Balancer) e uma lista de inimigos de referência, cada um numa camada de nível. Pra cada um, calcula quantos golpes o jogador leva pra matar (TTK) e quantos golpes aguenta levar antes de morrer, sinalizando combates triviais, arrastados ou arriscados demais.' },
-    { key: 'questDesigner', label: 'Quest Designer', types: ['jogo-digital'], description: 'Monte e acompanhe as quests do jogo — objetivos, recompensas e status de produção.', icon: 'flag', color: '#8b5cf6',
-      note: 'Cada quest tem tipo, quem a entrega, objetivos (passos que o jogador cumpre, em ordem), recompensas e um status de PRODUÇÃO (Rascunho/Disponível/Em teste/Pronta — o andamento de design, não o progresso de um jogador). Clique numa quest da lista para expandir e editar.' },
-    { key: 'dialogues', label: 'Diálogos', types: ['jogo-digital'], description: 'Roteiro com falas, expressões, escolhas e condições — e uma simulação pra percorrer cada conversa.', icon: 'message-square', color: '#06b6d4',
-      note: 'Cadastre quem fala (com cor e expressões próprias, opcionalmente ligado a uma entrada do Codex) e monte conversas: cada fala pode ter uma condição ("Só se", flags separadas por vírgula; !flag = desligada) e um efeito ("Define", flags que liga ou desliga). Escolhas do jogador têm opções que definem flags e saltam pra outra fala ou encerram. A tabela de flags mostra onde cada uma é definida e exigida e avisa quando uma condição depende de algo que nenhum diálogo define. "Simular" percorre a conversa com as flags iniciais que você marcar.' },
-    { key: 'probabilityCalc', label: 'Calculadora de Probabilidade', types: ['boardgame'], description: 'Distribua o peso de cada resultado de um dado, spinner ou sorteio e veja a probabilidade de cada um.', icon: 'dices', color: '#3b82f6',
-      note: 'Liste os resultados possíveis de um mecanismo de sorteio (dado, spinner, baralho misturado) e o peso de cada um (quantos "lados"/segmentos ele ocupa) — a probabilidade de cada resultado é recalculada automaticamente, útil pra validar se a distribuição faz o sentido pretendido antes de produzir o componente físico.' },
-    { key: 'deckBalancer', label: 'Balanceador de Baralho/Componentes', types: ['boardgame'], description: 'Projete quantas cópias de cada carta/componente por contagem de jogadores.', icon: 'layers', color: '#8b5cf6',
-      note: 'Cada baralho ou conjunto de componentes tem uma cota fixa (sempre presente) mais uma cota que escala por jogador — defina os dois valores pra cada um e veja o total resultante pra cada contagem de jogadores na faixa escolhida.' },
+    { key: 'cardDesigner', label: 'Designer de Cartas', types: null, description: 'Monte o modelo das cartas e gere uma folha pronta para impressão.', icon: 'square', color: '#ec4899',
+      note: 'Defina o tamanho da carta e escolha os campos que ela terá, como texto, imagens e ícones. Depois, preencha uma linha por carta na tabela e gere as páginas para imprimir ou salvar em PDF.' },
+    { key: 'xpBalancer', label: 'XP Balancer', types: ['jogo-digital'], description: 'Defina a quantidade de XP necessária por nível e acompanhe a progressão do jogador.', icon: 'trending-up', color: '#3b82f6',
+      note: 'A curva de XP é calculada por uma fórmula (XP base × nível ^ expoente). Ajuste os valores e veja como mudam o XP necessário em cada nível e o total acumulado.' },
+    { key: 'lootSimulator', label: 'Loot Simulator', types: ['jogo-digital'], description: 'Simule as taxas de drop para conferir com que frequência cada item pode aparecer.', icon: 'dices', color: '#84cc16',
+      note: 'A simulação repete os sorteios com as taxas de drop que você definiu. Assim, você compara as probabilidades esperadas com a frequência com que os itens aparecem nos resultados.' },
+    { key: 'economySimulator', label: 'Economy Simulator', types: ['jogo-digital'], description: 'Acompanhe quanto o jogador ganha, gasta e acumula em cada nível.', icon: 'sliders', color: '#f59e0b',
+      note: 'Os valores de drop vêm do Loot Simulator. Defina quanto cada item vale em moeda e adicione outras fontes e custos. O nível máximo vem do XP Balancer. Com esses dados, a ferramenta compara o saldo acumulado com o custo das habilidades e mostra em que nível o jogador terá moeda suficiente para desbloqueá-las.' },
+    { key: 'combatBalance', label: 'Combat Balance', types: ['jogo-digital'], description: 'Compare o dano causado e recebido para avaliar a duração dos combates em cada nível.', icon: 'crosshair', color: '#f43f5e',
+      note: 'Defina o ataque e os pontos de vida do jogador por nível usando a mesma fórmula do XP Balancer. Depois, cadastre inimigos e indique o nível de cada um. A ferramenta calcula quantos golpes o jogador precisa para derrotá-los (TTK) e quantos golpes suporta receber. Os resultados ajudam a identificar combates fáceis demais, longos ou difíceis.' },
+    { key: 'questDesigner', label: 'Quest Designer', types: ['jogo-digital'], description: 'Crie quests, organize objetivos e recompensas e acompanhe o status de cada uma.', icon: 'flag', color: '#8b5cf6',
+      note: 'Cada quest pode ter tipo, personagem responsável, objetivos em ordem, recompensas e um status de produção: Rascunho, Disponível, Em teste ou Pronta. Esse status acompanha o desenvolvimento da quest, não o progresso do jogador. Selecione uma quest para editar seus detalhes.' },
+    { key: 'dialogues', label: 'Diálogos', types: ['jogo-digital'], description: 'Escreva diálogos com falas, expressões e escolhas. Depois, simule a conversa para testar seus caminhos e condições.', icon: 'message-square', color: '#06b6d4',
+      note: 'Cadastre os personagens e, se quiser, vincule cada um a uma entrada do Codex. Monte a conversa fala por fala: adicione condições para controlar quando uma fala aparece e efeitos para ativar ou desativar flags. Nas escolhas, defina para qual fala cada opção leva ou se encerra a conversa. A tabela de flags mostra onde cada uma é usada e aponta condições sem definição. Use “Simular” para percorrer a conversa com as flags iniciais que escolher.' },
+    { key: 'probabilityCalc', label: 'Calculadora de Probabilidade', types: ['boardgame'], description: 'Defina os resultados possíveis e o peso de cada um para calcular suas probabilidades.', icon: 'dices', color: '#3b82f6',
+      note: 'Adicione os resultados possíveis, por exemplo, as faces de um dado, os segmentos de uma roleta ou as cartas de um baralho, e atribua um peso a cada um. A ferramenta calcula as probabilidades automaticamente. Use os valores para conferir se a distribuição corresponde ao que você planejou.' },
+    { key: 'deckBalancer', label: 'Balanceador de Baralho/Componentes', types: ['boardgame'], description: 'Defina quantas cópias de cada carta ou componente são necessárias para cada número de jogadores.', icon: 'layers', color: '#8b5cf6',
+      note: 'Cada baralho ou conjunto de componentes pode ter uma quantidade fixa e outra que varia conforme o número de jogadores. Defina esses valores e veja o total necessário para cada tamanho de grupo.' },
   ];
 
   function toolDefsForType(type) {
@@ -62,6 +62,22 @@
     return defs.some(function (d) { return d.key === key; }) ? key : (defs[0] && defs[0].key);
   }
 
+  // Texto da seção e "Como funciona" ficam recolhidos atrás da seta do cabeçalho da ferramenta
+  // (antes repetiam em toda ferramenta). Aberto/fechado é preferência de interface (localStorage).
+  var INTRO = 'Utilitários para apoiar decisões do game design. Ferramentas para criar, testar e ajustar os sistemas do jogo.';
+  var HELP_KEY = 'gdc:toolHelpOpen';
+  var helpOpen = false;
+  try { helpOpen = localStorage.getItem(HELP_KEY) === '1'; } catch (e) { /* sem storage */ }
+
+  function toggleHelp(btn) {
+    helpOpen = !helpOpen;
+    try { localStorage.setItem(HELP_KEY, helpOpen ? '1' : '0'); } catch (e) { /* sem storage */ }
+    var box = root.querySelector('#gdc-tool-help');
+    if (box) box.hidden = !helpOpen;
+    btn.setAttribute('aria-expanded', String(helpOpen));
+    btn.title = helpOpen ? 'Recolher explicação' : 'Como funciona';
+  }
+
   function render() {
     var wrap = root.querySelector('#gdc-tools-list');
     var defs = toolDefsForType(activeProjectType);
@@ -79,11 +95,16 @@
       '        <h3 class="font-display text-sm font-bold text-primary">' + escapeHtml(tool.label) + '</h3>' +
       '        <p class="mt-0.5 text-xs text-muted">' + escapeHtml(tool.description) + '</p>' +
       '      </div>' +
+      '      <button type="button" class="tool-help-toggle" data-tool-help aria-expanded="' + helpOpen + '" aria-controls="gdc-tool-help" title="' + (helpOpen ? 'Recolher explicação' : 'Como funciona') + '">' +
+      GDC.icon('chevron-down', { size: 18 }) + '</button>' +
+      '    </div>' +
+      '    <div class="tool-help" id="gdc-tool-help"' + (helpOpen ? '' : ' hidden') + '>' +
+      '      <p class="tool-help-intro">' + escapeHtml(INTRO) + '</p>' +
+      '      <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
+      '        <p><strong>Como funciona:</strong> ' + escapeHtml(tool.note) + '</p>' +
+      '      </div>' +
       '    </div>' +
       '    <div class="tool-panel-body" data-tool-body="' + tool.key + '"></div>' +
-      '  </div>' +
-      '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> ' + escapeHtml(tool.note) + '</p>' +
       '  </div>' +
       '</div>';
 
@@ -119,13 +140,12 @@
     onToolChange = opts.onToolChange;
     activeProjectType = opts.projectType;
     onOpen = opts.onOpen;
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tool-help]');
+      if (b && root.contains(b)) toggleHelp(b);
+    });
     root.innerHTML =
       '<section id="ferramentas" class="builder-section">' +
-      '  <div class="mb-8 text-center">' +
-      '    <div class="hero-badge">' + GDC.icon('wrench', { size: 14, className: 'text-blue-400' }) + 'Design &amp; Balanceamento</div>' +
-      '    <h2 class="font-display text-3xl font-bold text-primary">Ferramentas</h2>' +
-      '    <p class="mt-2 text-secondary">Utilitários rápidos para apoiar decisões de design — de calculadoras de balanceamento ao Quest Designer, pra montar as quests do jogo.</p>' +
-      '  </div>' +
       '  <div class="tools-grid" id="gdc-tools-list"></div>' +
       '</section>';
 

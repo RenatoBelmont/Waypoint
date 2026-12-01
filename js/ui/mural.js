@@ -1807,7 +1807,7 @@
       '    <div class="mural-float-panel-host" id="mural-panel-host"></div>' +
       '  </div>' +
       '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> botão direito do mouse (ou arrastar com dois dedos) pana o quadro; o botão esquerdo executa a ferramenta ativa. Com "Selecionar" ativo, clique escolhe um item e arrastar no fundo desenha uma área de seleção (vários itens de uma vez). Pincel e linha ficam ativos até você trocar de ferramenta ou apertar Esc. Redimensione pela alça no canto — segure Shift pra manter a proporção. Duplo clique no quadro cria um post-it ali. Delete/Backspace ou o ícone de lixeira apagam o(s) item(ns) selecionado(s); a lixeira de "Desfazer" volta a última alteração.</p>' +
+      '    <p><strong>Como funciona:</strong> Use o botão direito do mouse (ou arraste com dois dedos) para mover o quadro. O botão esquerdo usa a ferramenta selecionada. Com “Selecionar” ativo, clique em um item para selecioná-lo ou arraste no fundo para selecionar vários. Pincel e Linha continuam ativos até você escolher outra ferramenta ou pressionar Esc. Arraste a alça do canto para redimensionar; segure Shift para manter a proporção. Dê dois cliques no quadro para criar um post-it. Use Delete, Backspace ou a lixeira para apagar os itens selecionados. “Desfazer” reverte a última alteração.</p>' +
       '  </div>' +
       '</section>'
     );

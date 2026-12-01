@@ -938,7 +938,7 @@
       '    <div class="codex-graph-panel" id="codex-graph-panel" style="display:none"></div>' +
       '  </div>' +
       '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> crie tipos (Personagem, Local, Boss...) com os campos que fizerem sentido pro seu projeto, inclusive campos de Referência, que ligam uma entrada à outra. Use <code>[[Nome]]</code> em qualquer texto longo pra linkar outra entrada sem precisar de um campo dedicado — o Codex resolve o link e mostra quem referencia quem. Tipos ligados a uma seção do GDC mostram o texto atual dela como sugestão de resumo ao criar a primeira entrada; a importação é manual e feita uma única vez — depois disso, Codex e GDC vivem de forma independente, sem sincronizar de volta.</p>' +
+      '    <p><strong>Como funciona:</strong> Crie tipos como Personagem, Local ou Boss e escolha os campos de cada um. Campos de Referência conectam uma entrada a outra. Você também pode escrever <code>[[Nome]]</code> em um texto para criar um link para outra entrada. O Codex mostra essas relações. Ao criar a primeira entrada de um tipo ligado a uma seção do GDC, o texto dessa seção aparece como sugestão de resumo. A importação é manual; depois dela, Codex e GDC funcionam de forma independente.</p>' +
       '  </div>' +
       '</section>'
     );

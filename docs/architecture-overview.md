@@ -210,6 +210,10 @@ já funcionarem e estarem testadas, sem ganho pro usuário na troca: `pdfWriter.
   ferramenta por vez, a aberta é lembrada por tipo de projeto em localStorage `gdc:activeTool:<tipo>` (clicar em "Ferramentas" reabre ela)
   e marcada no trilho (`markActiveTool`, via `onOpen` de tools.js); só a ativa é renderizada. No trilho só de ícones a sub-lista vem
   depois de um tracejado; no celular fica fora da barra inferior e aparece recuada na folha "Mais".
+  v3.21.1: o texto da seção e o "Como funciona" de cada ferramenta ficam recolhidos atrás da seta do cabeçalho do painel
+  (`[data-tool-help]`, `#gdc-tool-help`; aberto/fechado em localStorage `gdc:toolHelpOpen`, fechado por padrão). Textos de
+  interface revisados conforme a planilha de revisão (tom direto, uma ideia por frase): projetos, templates, descrições e
+  ajudas das ferramentas, e o "Como funciona" de Kanban, Mural, Habilidades, Codex, Notas e Saúde.
 - **Ferramentas**: XP Balancer, Loot Simulator, Economy Simulator, Combat Balance, Quest Designer,
   Designer de Cartas (editor de cartas estilo Canva com camadas, templates, export PNG/PDF/impressão),
   Diálogos, e para boardgame Calculadora de Probabilidade e Balanceador de Baralho.

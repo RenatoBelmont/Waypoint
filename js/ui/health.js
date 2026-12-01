@@ -459,7 +459,7 @@
       '  </div>' +
       '  <div id="gdc-health-body"></div>' +
       '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> os números aqui vêm direto do que você já preencheu — fichas do GDC/GDD e tarefas/marcos do Kanban e, no Codex, os tipos que têm um seletor "Status" (o que estiver como Proposta, A definir, A criar etc. aparece como em aberto). "O que trabalhar agora?" ranqueia suas tarefas pendentes por prioridade, andamento e proximidade de fechar um marco, e mostra o motivo de cada recomendação. Como o projeto vive só neste navegador por enquanto, esta aba também avisa quando seu backup em JSON está desatualizado, e quando sobram imagens (do Codex, Notas ou Mural) sem uso em lugar nenhum ocupando espaço.</p>' +
+      '    <p><strong>Como funciona:</strong> Os indicadores usam as informações do GDC/GDD, as tarefas e os marcos do Kanban e os status cadastrados no Codex. A seção “O que trabalhar agora?” organiza as tarefas pendentes por prioridade, andamento e proximidade de concluir um marco, e explica cada sugestão. Como os dados do projeto ficam neste navegador, esta aba também avisa quando o backup em JSON está desatualizado e quando há imagens sem uso no Codex, nas Notas ou no Mural.</p>' +
       '  </div>' +
       '</section>';
     render(opts.doc);

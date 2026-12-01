@@ -44,8 +44,8 @@
     root.innerHTML =
       '<section id="templates" class="templates-embedded">' +
       '  <div class="mb-4">' +
-      '    <h2 class="font-display text-lg font-bold text-primary">Comece com um template de gênero</h2>' +
-      '    <p class="mt-1 text-sm text-secondary">Escolha um ponto de partida — o GDC é preenchido com uma estrutura inicial.</p>' +
+      '    <h2 class="font-display text-lg font-bold text-primary">Escolha um ponto de partida</h2>' +
+      '    <p class="mt-1 text-sm text-secondary">Selecione um modelo para começar. O GDC será preenchido e você pode adaptar depois.</p>' +
       '  </div>' +
       '  <div class="template-grid" id="gdc-template-grid"></div>' +
       '</section>';

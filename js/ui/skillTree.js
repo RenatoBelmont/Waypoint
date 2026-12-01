@@ -699,7 +699,7 @@
       '    <div id="skilltree-modal-root"></div>' +
       '  </div>' +
       '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> cada habilidade fica na camada logo abaixo do seu pré-requisito mais profundo — raízes (sem pré-requisito) começam no topo, e a posição é sempre recalculada. Arraste o fundo do quadro pra navegar e use a roda do mouse pra dar zoom. Clique num nó pra editar; passe o mouse pra destacar a cadeia de pré-requisitos. O pontinho no canto de um nó indica vínculo com o Codex ou uma Quest.</p>' +
+      '    <p><strong>Como funciona:</strong> Cada habilidade aparece abaixo do pré-requisito mais profundo. Habilidades sem pré-requisitos ficam no topo, e as posições são recalculadas automaticamente. Arraste o fundo para navegar e use a roda do mouse para ajustar o zoom. Clique em uma habilidade para editar. Passe o cursor sobre ela para destacar seus pré-requisitos. O ponto no canto indica um vínculo com o Codex ou uma quest.</p>' +
       '  </div>' +
       '</section>'
     );

@@ -57,7 +57,7 @@
 
     container.innerHTML =
       '<div class="space-y-4">' +
-      '  <p class="text-xs text-muted">Descreva os resultados possíveis de um dado, spinner ou sorteio e o peso de cada um (quantos "lados"/segmentos ele ocupa) — a probabilidade de cada resultado é calculada automaticamente.</p>' +
+      '  <p class="text-xs text-muted">Liste os resultados possíveis e informe o peso de cada um (quantos lados ou segmentos ocupa). A probabilidade é calculada automaticamente.</p>' +
       '  <div id="pc-rows" class="space-y-2"></div>' +
       '  <button type="button" id="pc-add-face" class="btn-ghost py-1.5 text-xs">' + GDC.icon('plus', { size: 14 }) + 'Adicionar resultado</button>' +
       '  <div class="rounded-xl border border-default p-4">' +

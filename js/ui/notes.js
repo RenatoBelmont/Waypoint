@@ -293,7 +293,7 @@
       '    <div id="notes-main"></div>' +
       '  </div>' +
       '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> cada nota é um rascunho livre em Markdown — sem campos fixos. Use <code>[[Nome]]</code> no texto pra linkar uma entrada do Codex (o link aparece como um chip clicável abaixo do texto). Dá pra anexar uma imagem de referência por nota.</p>' +
+      '    <p><strong>Como funciona:</strong> Cada nota é um espaço livre para escrever em Markdown. Use <code>[[Nome]]</code> para criar um link para uma entrada do Codex; ele aparecerá abaixo do texto. Você também pode anexar uma imagem de referência.</p>' +
       '  </div>' +
       '</section>'
     );

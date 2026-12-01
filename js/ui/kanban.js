@@ -1058,7 +1058,7 @@
       '  <div id="kanban-trash-panel" class="kanban-trash-panel" style="display:none"></div>' +
       '  <div class="kanban-board" id="gdc-kanban-board"></div>' +
       '  <div class="tab-help-note">' + GDC.icon('info', { size: 16 }) +
-      '    <p><strong>Como funciona:</strong> arraste cards entre as colunas para acompanhar o progresso. A borda colorida de um card mostra a etapa do projeto (Ideia/Protótipo/Alfa/Beta/Acesso Antecipado/Lançamento), independente da coluna. Marcos (' + GDC.icon('flag', { size: 12, className: 'text-amber-400' }) + ') representam objetivos do projeto — clique no ícone de elo de um marco para vincular tarefas a ele; o anel de progresso e o avanço para "Concluído" acontecem sozinhos conforme as tarefas vinculadas terminam. Cards excluídos vão para a lixeira por 30 dias antes de serem apagados de vez.</p>' +
+      '    <p><strong>Como funciona:</strong> Arraste os cards entre as colunas para acompanhar as tarefas. A borda colorida indica a etapa do projeto (Ideia, Protótipo, Alfa, Beta, Acesso Antecipado ou Lançamento), independentemente da coluna. Vincule tarefas a um marco pelo ícone de elo. O progresso do marco é atualizado conforme as tarefas são concluídas. Cards excluídos ficam na lixeira por 30 dias antes da remoção definitiva.</p>' +
       '  </div>' +
       '</section>' +
       '<div id="kanban-modal-root"></div>' +

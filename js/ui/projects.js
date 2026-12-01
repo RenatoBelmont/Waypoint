@@ -113,7 +113,7 @@
         ? '<div class="projects-list">' + projects.map(projectListRowMarkup).join('') + '</div>'
         : '<div class="projects-grid">' + projects.map(projectCardMarkup).join('') + '</div>';
     } else {
-      listHtml = '<p class="health-empty">' + (creating ? 'Nenhum projeto ainda — preencha o formulário acima.' : 'Nenhum projeto ainda — crie o primeiro em "Novo projeto", acima.') + '</p>';
+      listHtml = '<p class="health-empty">' + (creating ? 'Nada por aqui ainda. Preencha os campos acima para criar o seu primeiro projeto.' : 'Você ainda não tem projetos. Clique em “Novo projeto” para começar.') + '</p>';
     }
 
     var themeBtnHtml = onToggleTheme
@@ -135,7 +135,7 @@
       '    <div class="mb-8 text-center">' +
       '      <span class="mark mx-auto">' + GDC.ui.header.MARK_SVG + '</span>' +
       '      <h1 class="mt-3 page-title">Waypoint</h1>' +
-      '      <p class="mt-1 text-secondary">Escolha um projeto para abrir, ou crie um novo.</p>' +
+      '      <p class="mt-1 text-secondary">Abra um projeto existente ou comece um novo.</p>' +
       '      <p class="mt-2"><span class="app-version font-mono" title="Versão do app">v' + (GDC.APP_VERSION || '') + '</span></p>' +
       '    </div>' +
       '    <div class="projects-toolbar">' +

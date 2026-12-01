@@ -817,6 +817,14 @@ html.wp-fs-lock, html.wp-fs-lock body { overflow: hidden; }
 .tool-column .tab-help-note { margin: auto 0 0; }
 .tool-panel { padding: 1.25rem; }
 .tool-panel-header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.tool-help-toggle { flex-shrink: 0; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md); color: var(--ink-3); transition: background-color .15s, color .15s; }
+.tool-help-toggle:hover { background-color: var(--srf-2); color: var(--ink); }
+.tool-help-toggle svg { transition: transform .2s; }
+.tool-help-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.tool-help { margin: -.25rem 0 1rem; }
+.tool-help[hidden] { display: none; }
+.tool-help-intro { margin-bottom: 8px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.tool-help .tab-help-note { margin: 0; }
 .tool-icon-wrap { display: flex; height: 2.25rem; width: 2.25rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: .5rem; }
 .tool-panel-body { border-top: 1px solid rgb(var(--border-default)); padding-top: 1rem; }
 .xp-chart-track { display: flex; height: 10rem; align-items: flex-end; gap: .25rem; }
